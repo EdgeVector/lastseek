@@ -10,7 +10,7 @@ use lastseek::embed::Embedder;
 use lastseek::index::{QueryOpts, Searcher};
 use lastseek::ingest::Watermark;
 use lastseek::metrics::{self, LastDrain, QUERY_TIMEOUT_MS};
-use lastseek::schema::{SchemaTable, AVAILABLE_PATH, DEFAULT_SCHEMA_SERVICE_URL};
+use lastseek::schema::SchemaTable;
 use lastseek::source_counts::SourceCounts;
 use lastseek::store::{PendingOp, Record, VectorStore};
 use lastseek::LastSeekError;
@@ -39,9 +39,9 @@ usage:
                                       apply the host's IndexChangeBatch feed
   lastseek doctor [--home DIR]
   lastseek status --coverage           add per-schema coverage (reads the node
-                                       catalog with row counts — EXPENSIVE)
-  lastseek schema-table [--from PATH|URL] [--table PATH]
-                                      refresh the Schema Service resolution table
+                                       catalog over the Unix socket)
+  lastseek schema-table [--from PATH] [--table PATH] [--lastdb-socket PATH]
+                                      refresh the node catalog resolution table
   lastseek coverage-declare --schema S --live-records N [--source TEXT]
                                       declare how many LIVE records a schema has
 
@@ -75,7 +75,7 @@ incumbent Search app can keep reading the same inbox until cutover; --consume
 deletes them.
 
 `--schema` accepts a readable name (Card), a schema identity hash, or a
-registry name, and is resolved through the Schema Service table. A schema name
+catalog name, and is resolved through the node catalog table. A schema name
 that resolves to nothing is an ERROR, not an empty result — those are different
 answers and callers depend on telling them apart.
 
@@ -158,36 +158,16 @@ fn load_schema_table(args: &[String]) -> SchemaTable {
     SchemaTable::load(&path).unwrap_or_default()
 }
 
-/// Fetch the Schema Service table.
-///
-/// `src` is a local path or an `http(s)` URL. URLs are fetched by shelling out
-/// to `curl` rather than linking an HTTP client: this is one cacheable GET on a
-/// path a human can also run by hand, and the alternative measured at a rustls
-/// dependency tree and minutes of added compile time on every build of a crate
-/// whose whole point is a fast local query. A path always works, so an
-/// environment without `curl` is never stuck.
-fn fetch_schema_table(src: &str) -> Result<SchemaTable, LastSeekError> {
-    if !(src.starts_with("http://") || src.starts_with("https://")) {
-        let bytes = std::fs::read(src)?;
-        return SchemaTable::from_available_json(&bytes, src);
-    }
-    let out = std::process::Command::new("curl")
-        .args(["-sS", "--fail", "-m", "60", src])
-        .output()
-        .map_err(|e| {
-            LastSeekError::Embedder(format!(
-                "fetching {src}: {e} (no curl on PATH — pass --from with a downloaded \
-                 /v1/schemas/available body instead)"
-            ))
-        })?;
-    if !out.status.success() {
-        return Err(LastSeekError::Embedder(format!(
-            "fetching {src}: curl exited {:?}: {}",
-            out.status.code(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    SchemaTable::from_available_json(&out.stdout, src)
+/// Load a resolution table from a saved `GET /api/schemas` body.
+fn load_schema_table_from_path(src: &str) -> Result<SchemaTable, LastSeekError> {
+    let bytes = std::fs::read(src)?;
+    SchemaTable::from_catalog_json(&bytes, src)
+}
+
+/// Fetch the node catalog resolution table over the LastDB Unix socket.
+fn fetch_schema_table_from_node(args: &[String]) -> Result<(SchemaTable, String), LastSeekError> {
+    let (bytes, source) = fetch_lastdb_catalog(args)?;
+    Ok((SchemaTable::from_catalog_json(&bytes, &source)?, source))
 }
 
 fn lastdb_socket(args: &[String]) -> Result<std::path::PathBuf, LastSeekError> {
@@ -220,14 +200,14 @@ fn lastdb_socket(args: &[String]) -> Result<std::path::PathBuf, LastSeekError> {
         .join("folddb.sock"))
 }
 
-/// Read source record counts from LastDB over the Unix socket.
+/// Read the node schema catalog over the Unix socket.
 ///
-/// Ingest reads LastDB changes and status reads the node's catalog at
-/// `/api/schemas?include_counts=true`.
+/// `GET /api/schemas` lists every active schema. The node no longer counts
+/// records on this path.
 fn fetch_lastdb_catalog(args: &[String]) -> Result<(Vec<u8>, String), LastSeekError> {
     let socket = lastdb_socket(args)?;
     let socket_text = socket.to_string_lossy().to_string();
-    let url = "http://localhost/api/schemas?include_counts=true";
+    let url = "http://localhost/api/schemas";
     let mut command = std::process::Command::new("curl");
     command.args([
         "-sS",
@@ -254,10 +234,7 @@ fn fetch_lastdb_catalog(args: &[String]) -> Result<(Vec<u8>, String), LastSeekEr
     }
     Ok((
         out.stdout,
-        format!(
-            "unix://{}:/api/schemas?include_counts=true",
-            socket.display()
-        ),
+        format!("unix://{}:/api/schemas", socket.display()),
     ))
 }
 
@@ -433,16 +410,17 @@ fn run() -> Result<(), LastSeekError> {
 
     match cmd.as_str() {
         "schema-table" => {
-            let src = flag_value(&args, "--from")
-                .unwrap_or_else(|| format!("{DEFAULT_SCHEMA_SERVICE_URL}{AVAILABLE_PATH}"));
             let path = schema_table_path(&args);
-            let table = fetch_schema_table(&src)?;
+            let (table, source) = match flag_value(&args, "--from") {
+                Some(src) => (load_schema_table_from_path(&src)?, src),
+                None => fetch_schema_table_from_node(&args)?,
+            };
             table.save(&path)?;
             println!(
                 "{}",
                 serde_json::to_string_pretty(&serde_json::json!({
                     "ok": true,
-                    "source": src,
+                    "source": source,
                     "table": path.to_string_lossy(),
                     "schemas": table.len(),
                     "descriptive_names": table.descriptive_names(),
@@ -537,43 +515,17 @@ fn run() -> Result<(), LastSeekError> {
             let declared_counts = SourceCounts::load_or_default(&counts_path);
             match VectorStore::open(&dir) {
                 Ok(store) => {
-                    // Schemas the index holds that the Schema Service table
+                    // Schemas the index holds that the cached catalog table
                     // cannot name. These are indexed and searchable by their
-                    // ingest key, and counted here so the gap reads as "their
-                    // owner has not published to SS" instead of as a hole
-                    // nobody can see.
-                    let ss_unknown: Vec<&String> = store
+                    // ingest key, and counted here so the gap stays visible.
+                    let catalog_unknown: Vec<&String> = store
                         .interned_schemas()
                         .iter()
                         .filter(|s| table.resolve(s).is_none())
                         .collect();
-                    // COVERAGE IS OPT-IN, and this is not a preference.
-                    //
-                    // Computing it needs the node's schema catalog WITH row
-                    // counts, and that read is brutally expensive: it counts
-                    // rows across ~1,141 schemas. Measured on the primary with
-                    // `lastdb ops`, `client=lastseek kind=schema` became the
-                    // single worst consumer on the whole node —
-                    //
-                    //   count=244  sum=5,519,430ms  avg=22,620ms  max=749,904ms
-                    //   194 cold shard loads PER CALL
-                    //
-                    // — 92 minutes of cumulative node time, with individual
-                    // calls taking twelve and a half minutes. It also made
-                    // `/api/schemas?include_counts=true` time out for everyone
-                    // else, and dragged kanban mutations to a 12.7s average.
-                    //
-                    // What turned an expensive report into a node-wide problem
-                    // was putting it on the DEFAULT `status` verb: brain's and
-                    // kanban's plane client calls `lastseek status` to decide
-                    // whether the plane is available, so every `brain ask` and
-                    // every `kanban search` was triggering a full catalog
-                    // count. A health check has to be cheaper than the thing it
-                    // checks.
-                    //
-                    // So `status` is now local-only by default — rows,
-                    // embedder, pending ops, the schema table, all read from
-                    // this store — and touches the node only when asked.
+                    // COVERAGE IS OPT-IN. `status` is local-only by default —
+                    // rows, embedder, pending ops, the schema table, all read
+                    // from this store — and touches the node only when asked.
                     let want_coverage = args.iter().any(|a| a == "--coverage");
                     let coverage = if want_coverage {
                         Some(fetch_lastdb_catalog(&args).and_then(|(bytes, source)| {
@@ -613,7 +565,7 @@ fn run() -> Result<(), LastSeekError> {
                         // problem found".
                         None => serde_json::json!({
                             "available": false,
-                            "reason": "not requested — coverage reads the node's schema catalog with row counts, which is expensive; pass --coverage",
+                            "reason": "not requested — coverage reads the node's schema catalog; pass --coverage",
                             "schemas": [],
                         }),
                     };
@@ -687,8 +639,8 @@ fn run() -> Result<(), LastSeekError> {
                             "descriptive_names": table.descriptive_names(),
                         },
                         "interned_schemas": store.interned_schemas().len(),
-                        "ss_unknown_schemas": ss_unknown.len(),
-                        "ss_unknown_sample": ss_unknown.iter().take(10).collect::<Vec<_>>(),
+                        "catalog_unknown_schemas": catalog_unknown.len(),
+                        "catalog_unknown_sample": catalog_unknown.iter().take(10).collect::<Vec<_>>(),
                         "non_searchable_records_skipped": mark.non_searchable_records_skipped,
                         "coverage": coverage_json,
                     });
@@ -862,7 +814,7 @@ fn run() -> Result<(), LastSeekError> {
 
             let mut applied_records = 0usize;
             let mut applied_tombstones = 0usize;
-            let mut ss_unknown_batches = 0usize;
+            let mut catalog_unknown_batches = 0usize;
             let mut non_searchable_records_skipped = 0usize;
             let mut unreadable: Vec<String> = Vec::new();
 
@@ -896,7 +848,7 @@ fn run() -> Result<(), LastSeekError> {
                 };
                 let out = batch.records(&table);
                 if out.skipped.is_some() {
-                    ss_unknown_batches += 1;
+                    catalog_unknown_batches += 1;
                 }
                 non_searchable_records_skipped += out.non_searchable_records_skipped;
                 if !out.records.is_empty() {
@@ -958,7 +910,7 @@ fn run() -> Result<(), LastSeekError> {
                     "remaining": remaining,
                     "records": applied_records,
                     "tombstones": applied_tombstones,
-                    "ss_unknown_batches": ss_unknown_batches,
+                    "catalog_unknown_batches": catalog_unknown_batches,
                     "non_searchable_records_skipped": non_searchable_records_skipped,
                     "non_searchable_records_skipped_total":
                         mark.non_searchable_records_skipped,

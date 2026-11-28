@@ -17,27 +17,9 @@
 //!
 //! # Where the table comes from
 //!
-//! The **Schema Service** — directly, not proxied through LastDB. SS holds the
-//! definitive names (Tom, 2026-08-08). `GET /v1/schemas/available` serves
-//! `{descriptive_name, name, identity_hash}` for every active registry entry,
-//! which is the whole table this module needs.
-//!
-//! # Why the join key is `name` and not either side's `identity_hash`
-//!
-//! Measured 2026-08-08 against the live primary and deployed prod SS: for the
-//! schemas that matter, **the node's `identity_hash` and SS's `identity_hash`
-//! disagree**, because the node recomputes the hash with whatever binary is
-//! running while SS's is a property of the registry. Brain's `Reference` was
-//! `85fb0452…` on the node and `5c691083…` at SS — one row, joined on `name`,
-//! two hashes.
-//!
-//! `name` is the only field the two agree on and the only one nothing
-//! recomputes. So `name` is the join key. It is deliberately **not** the
-//! storage key: ingest translates `name` → SS's `identity_hash` and the index
-//! interns that, so ingest and query key off the same authority and agree by
-//! construction. The node's recomputed hash never enters LastSeek, and
-//! therefore cannot split the corpus the way it split the predecessor's
-//! coverage metric.
+//! The LastDB node's schema catalog — `GET /api/schemas` over the Unix socket.
+//! Each row carries `{descriptive_name, name, identity_hash}`, which is the
+//! whole table this module needs. Refresh it with `lastseek schema-table`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -46,28 +28,13 @@ use serde::{Deserialize, Serialize};
 
 use crate::LastSeekError;
 
-/// Default Schema Service base URL (prod). Overridable with
-/// `LASTSEEK_SCHEMA_SERVICE_URL`; the dev stage lives in lastdb's
-/// `folddb_profile/environments.json`, which is the org's single source of
-/// truth for these hostnames.
-pub const DEFAULT_SCHEMA_SERVICE_URL: &str =
-    "https://axo709qs11.execute-api.us-east-1.amazonaws.com";
-
-/// Path within the Schema Service that serves the table.
-///
-/// `/v1/registry/index` would be preferable — it is signed, ETagged, and
-/// compact — but it returns 404 on both deployed stages as of 2026-08-08: the
-/// route is in `schema_service/openapi.yaml` in the lastdb tree and has not been
-/// deployed. Switch to it once it ships.
-pub const AVAILABLE_PATH: &str = "/v1/schemas/available";
-
-/// One registry entry, in the shape `/v1/schemas/available` serves.
+/// One catalog entry, in the shape `GET /api/schemas` serves.
 ///
 /// The response carries far more per entry (field types, classifications,
-/// purpose statements); only these three are deserialized, so a registry that
+/// purpose statements); only these three are deserialized, so a catalog that
 /// grows fields does not break the table.
 #[derive(Debug, Clone, Deserialize)]
-struct AvailableEntry {
+struct CatalogEntry {
     #[serde(default)]
     descriptive_name: Option<String>,
     name: String,
@@ -76,8 +43,9 @@ struct AvailableEntry {
 }
 
 #[derive(Debug, Deserialize)]
-struct AvailableEnvelope {
-    schemas: Vec<AvailableEntry>,
+struct CatalogEnvelope {
+    #[serde(default)]
+    schemas: Vec<CatalogEntry>,
 }
 
 /// The resolution table, as persisted. Flat and explicit rather than the
@@ -85,16 +53,16 @@ struct AvailableEnvelope {
 /// resolver will do with a given term.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct SchemaTable {
-    /// Where it came from — a URL, or a file path for an offline load.
+    /// Where it came from — a socket path, or a file path for an offline load.
     #[serde(default)]
     pub source: String,
-    /// Registry `name` → SS `identity_hash`. The ingest-side translation.
+    /// Catalog `name` → node `identity_hash`. The ingest-side translation.
     #[serde(default)]
     by_name: BTreeMap<String, String>,
     /// Readable `descriptive_name` → every identity hash carrying it.
     ///
-    /// Set-valued on purpose. `Card` is six distinct identities on the live
-    /// registry and `Reference` is three; resolving to one of them would be a
+    /// Set-valued on purpose. `Card` is six distinct identities on a live
+    /// catalog and `Reference` is three; resolving to one of them would be a
     /// quieter version of the bug this module closes.
     #[serde(default)]
     by_descriptive: BTreeMap<String, BTreeSet<String>>,
@@ -105,18 +73,19 @@ pub struct SchemaTable {
 }
 
 /// What resolved a scope term. Reported by `doctor` so a table that has gone
-/// stale against SS is visible as a tier shift rather than as silence.
+/// stale against the node catalog is visible as a tier shift rather than as
+/// silence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScopeTier {
-    /// A readable `descriptive_name` known to the Schema Service.
+    /// A readable `descriptive_name` known to the node catalog.
     Descriptive,
-    /// An SS `identity_hash`.
+    /// A catalog `identity_hash`.
     Identity,
-    /// A registry `name` known to the Schema Service.
+    /// A catalog `name` known to the node.
     RegistryName,
-    /// Not in the SS table, but interned in this store — a schema whose owner
-    /// has not published to SS. Indexed and searchable by the key ingest saw,
-    /// and counted separately so the publish gap stays visible.
+    /// Not in the catalog table, but interned in this store — a schema whose
+    /// definition the node has not listed. Indexed and searchable by the key
+    /// ingest saw, and counted separately so the gap stays visible.
     StoreLocal,
 }
 
@@ -135,19 +104,19 @@ impl SchemaTable {
         self.identities.insert(identity.into());
     }
 
-    /// Build from a `/v1/schemas/available` response body.
+    /// Build from a `GET /api/schemas` response body.
     ///
-    /// Entries with no `identity_hash` fall back to their `name` as the
-    /// identity key. That is not a guess: the registry's own convention for
-    /// these rows is that `name` *is* the hash (the 64-hex-in-`name` residue
-    /// documented in `design-schema-identity-one-algorithm-versioned-ss-authority`),
-    /// and a missing hash would otherwise silently drop the entry from the
-    /// table — reintroducing the exact failure this module exists to remove.
-    pub fn from_available_json(
+    /// Accepts either the bare catalog object or the UDS envelope that wraps
+    /// it under `data`. Entries with no `identity_hash` fall back to their
+    /// `name` as the identity key so a missing hash does not silently drop
+    /// the entry from the table.
+    pub fn from_catalog_json(
         bytes: &[u8],
         source: impl Into<String>,
     ) -> Result<Self, LastSeekError> {
-        let env: AvailableEnvelope = serde_json::from_slice(bytes)?;
+        let root: serde_json::Value = serde_json::from_slice(bytes)?;
+        let catalog = root.get("data").cloned().unwrap_or(root);
+        let env: CatalogEnvelope = serde_json::from_value(catalog)?;
         let mut table = SchemaTable {
             source: source.into(),
             ..Default::default()
@@ -214,13 +183,14 @@ impl SchemaTable {
         self.by_descriptive.len()
     }
 
-    /// Ingest-side translation: the registry `name` a host batch carries →
+    /// Ingest-side translation: the catalog `name` a host batch carries →
     /// the identity key the index should intern.
     ///
-    /// `None` means SS does not know this schema. The caller must not invent a
-    /// key: it indexes under the registry `name` and reports the schema as
-    /// SS-unknown, which is what keeps "any app can search its own records"
-    /// true for apps that have not published to SS while still naming the gap.
+    /// `None` means the cached catalog does not know this schema. The caller
+    /// must not invent a key: it indexes under the catalog `name` and reports
+    /// the schema as catalog-unknown, which keeps "any app can search its own
+    /// records" true for schemas the table has not yet listed while still
+    /// naming the gap.
     pub fn identity_for_name(&self, name: &str) -> Option<&str> {
         self.by_name.get(name).map(String::as_str)
     }
@@ -228,10 +198,10 @@ impl SchemaTable {
     /// Query-side resolution of one caller-facing scope term.
     ///
     /// Tried in the order a caller is most likely to have meant: the readable
-    /// name first (`Card`), then an identity hash, then a registry `name`.
-    /// `None` means the SS table has never heard of this term — the caller
-    /// must then decide between a store-local schema and a loud error, which
-    /// `resolve_all` does.
+    /// name first (`Card`), then an identity hash, then a catalog `name`.
+    /// `None` means the catalog table has never heard of this term — the
+    /// caller must then decide between a store-local schema and a loud error,
+    /// which `resolve_all` does.
     pub fn resolve(&self, term: &str) -> Option<ResolvedScope> {
         if let Some(ids) = self.by_descriptive.get(term) {
             return Some(ResolvedScope {
@@ -257,8 +227,8 @@ impl SchemaTable {
         None
     }
 
-    /// Resolve every scope term, consulting `interned` for terms SS does not
-    /// know.
+    /// Resolve every scope term, consulting `interned` for terms the catalog
+    /// table does not know.
     ///
     /// A term that resolves nowhere is an `UnknownSchema` error, **never** an
     /// empty filter. A term that resolves to identities the store happens to
@@ -297,10 +267,10 @@ impl SchemaTable {
     /// error always shows the caller what shape of thing is accepted.
     ///
     /// The anagram tier is what makes this useful rather than decorative. On a
-    /// 1075-name registry the alphabetical fallback opens with `3DModel,
-    /// APIReference, AboutPage…`, which tells a caller who typed `Crad`
-    /// precisely nothing. Comparing sorted characters catches transpositions
-    /// and most single-key slips for the price of a sort.
+    /// large catalog the alphabetical fallback opens with names that tell a
+    /// caller who typed `Crad` precisely nothing. Comparing sorted characters
+    /// catches transpositions and most single-key slips for the price of a
+    /// sort.
     fn suggestions(&self, term: &str) -> Vec<String> {
         let lower = term.to_lowercase();
         let sorted = |s: &str| {
@@ -335,8 +305,9 @@ impl SchemaTable {
         near
     }
 
-    /// Readable name for an identity key, when SS knows one. Used to label
-    /// query output, so a hit reads as `Card` rather than 64 hex characters.
+    /// Readable name for an identity key, when the catalog knows one. Used to
+    /// label query output, so a hit reads as `Card` rather than 64 hex
+    /// characters.
     pub fn label_for_identity(&self, identity: &str) -> Option<&str> {
         self.by_descriptive
             .iter()

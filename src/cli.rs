@@ -113,7 +113,7 @@ lastseek status [--home DIR] [--table PATH] [--coverage]
 flags. See `lastseek index --help`.
 
   --coverage        add per-schema coverage. Reads the node's schema catalog
-                    WITH row counts, which is expensive — opt-in on purpose.
+                    over the Unix socket — opt-in on purpose.
   --coverage-floor F  minimum vectors/source ratio for healthy (default 0.95)
   --source-counts PATH  declared live-record counts
   --lastdb-socket PATH  LastDB Unix socket
@@ -233,12 +233,13 @@ id or a gap rebuilds the index. File consumption only applies to inbox stores.
     VerbSpec {
         verb: "schema-table",
         usage: "\
-lastseek schema-table [--from PATH|URL] [--table PATH]
+lastseek schema-table [--from PATH] [--table PATH] [--lastdb-socket PATH]
 
-Refreshes the Schema Service resolution table. Schema names come from the
-Schema Service directly, never proxied through LastDB.
+Refreshes the resolution table from the LastDB node's schema catalog
+(`GET /api/schemas` over the Unix socket). Pass `--from` with a saved catalog
+body to load offline.
 ",
-        value_flags: &["--from", "--table"],
+        value_flags: &["--from", "--table", "--lastdb-socket"],
         bool_flags: &[],
         positionals: 0,
     },

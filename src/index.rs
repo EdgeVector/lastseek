@@ -102,7 +102,7 @@ impl<'a> Searcher<'a> {
         })
     }
 
-    /// Attach the Schema Service table, which is what lets a caller scope by a
+    /// Attach the node catalog table, which is what lets a caller scope by a
     /// readable name.
     pub fn with_schema_table(mut self, table: SchemaTable) -> Self {
         self.table = table;
@@ -111,11 +111,11 @@ impl<'a> Searcher<'a> {
 
     /// Resolve `opts.schemas` to the identity keys the index is filtered on.
     ///
-    /// Every term must resolve — via the SS table or as a schema this store has
-    /// interned — or the whole query fails. Terms that resolve to identities
-    /// this store holds no rows for are kept: they scope to nothing and the
-    /// query legitimately returns no hits, which is the observable that must
-    /// stay distinct from an unknown name.
+    /// Every term must resolve — via the catalog table or as a schema this
+    /// store has interned — or the whole query fails. Terms that resolve to
+    /// identities this store holds no rows for are kept: they scope to nothing
+    /// and the query legitimately returns no hits, which is the observable that
+    /// must stay distinct from an unknown name.
     fn resolve_scope(&self, opts: &QueryOpts) -> Result<Vec<ResolvedScope>, LastSeekError> {
         if opts.schemas.is_empty() {
             return Ok(Vec::new());
