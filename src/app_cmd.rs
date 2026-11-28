@@ -600,16 +600,12 @@ fn open_app(args: &[String]) -> (String, PathBuf) {
             }),
         );
     }
-    let base = match std::env::var("LASTSEEK_HOME") {
-        Ok(value) if !value.is_empty() => PathBuf::from(value),
-        _ => {
-            let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-            PathBuf::from(home).join(".lastseek")
-        }
-    };
     // LASTDB_APP_DATA is not consulted. The caller's app data would put one
     // app's index in a different directory for every caller.
-    (name.clone(), base.join("apps").join(name))
+    (
+        name.clone(),
+        lastseek::lastseek_home_dir().join("apps").join(name),
+    )
 }
 
 fn valid_app_name(name: &str) -> bool {

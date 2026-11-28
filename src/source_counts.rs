@@ -101,18 +101,26 @@ pub struct SourceCounts {
 }
 
 impl SourceCounts {
-    /// Beside the index rather than inside it: a declaration outlives a rebuild.
+    /// Under the LastSeek home (beside `apps/` and the older `index/`): a
+    /// declaration outlives a rebuild.
+    ///
+    /// Order: `$LASTSEEK_SOURCE_COUNTS`, then `$LASTSEEK_HOME/source-counts.json`,
+    /// then `$LASTDB_APP_DATA/source-counts.json` when the launcher set it and
+    /// `LASTSEEK_HOME` is unset, then `~/.lastseek/source-counts.json`.
     pub fn default_path() -> PathBuf {
         if let Ok(v) = std::env::var("LASTSEEK_SOURCE_COUNTS") {
             return v.into();
         }
+        if std::env::var_os("LASTSEEK_HOME")
+            .filter(|value| !value.is_empty())
+            .is_some()
+        {
+            return crate::lastseek_home_dir().join("source-counts.json");
+        }
         if let Some(data) = crate::app_data_dir() {
             return data.join("source-counts.json");
         }
-        let base = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-        Path::new(&base)
-            .join(".lastseek")
-            .join("source-counts.json")
+        crate::lastseek_home_dir().join("source-counts.json")
     }
 
     /// Absent is not an error: it means nothing has opted in yet, and the report

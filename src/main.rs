@@ -55,14 +55,16 @@ start a first build.
                or $LASTDB_APP_DATA/index when the launcher sets it, or
                ~/.lastseek/index)
   --table PATH resolution table (default: $LASTSEEK_SCHEMA_TABLE, or
-               $LASTDB_APP_DATA/schema-table.json, or ~/.lastseek/schema-table.json)
+               $LASTSEEK_HOME/schema-table.json, or $LASTDB_APP_DATA/schema-table.json,
+               or ~/.lastseek/schema-table.json)
   --lastdb-socket PATH
                LastDB Unix socket (default: $LASTDB_SOCKET_PATH,
                $LASTSEEK_LASTDB_SOCKET, $LASTDB_SOCKET, or
                $LASTDB_HOME/data/folddb.sock)
   --source-counts PATH
                declared live-record counts (default: $LASTSEEK_SOURCE_COUNTS, or
-               $LASTDB_APP_DATA/source-counts.json, or ~/.lastseek/source-counts.json)
+               $LASTSEEK_HOME/source-counts.json, or $LASTDB_APP_DATA/source-counts.json,
+               or ~/.lastseek/source-counts.json)
   --coverage-floor F
                minimum vectors/source ratio for healthy (default: 0.95)
   --inbox DIR  host batch feed (default: $LASTSEEK_INBOX or
