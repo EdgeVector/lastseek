@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   node:
-    name: rebuild, drain and query on a fresh node
+    name: index, search and status on a fresh node
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
