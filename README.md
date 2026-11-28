@@ -66,28 +66,6 @@ set, so that command may replace a narrower set. Shared peer replay and
 concurrent schema maintenance are outside this workflow because the app
 change feed does not account for those paths.
 
-### File inbox
-
-LastDB Search delivery is off by default. Start LastDB with `lastdbd --enable-search` when this store needs its change feed.
-The live producer stops delivery at its queue limit and records `apps/search/inbox/.rebuild-required`.
-Database writes continue. LastSeek reports `needs_rebuild` and refuses queries and drains for that inbox until recovery completes.
-The marker can also indicate database writes while Search delivery was disabled.
-Each drain saves its absolute source inbox in the store. Queries and status use that same source by default.
-Use `--inbox DIR` on a query or drain to select a source explicitly. An unreadable saved source returns an error.
-
-After a feed gap, stop database writes and rebuild a fresh LastSeek store from all current LastDB records.
-Do not clear the marker or resume old queued batches into that rebuilt store before a complete rebuild succeeds.
-Unseen deletes can leave old Search records, so a partial drain or count match is not sufficient.
-The owner clears the old queue and removes the marker last, then resumes LastDB with Search enabled.
-Use an explicit export inbox for recovery so the live inbox remains blocked.
-The offline exporter is `lastdb admin search-rebuild --json`. It refuses a running daemon and
-writes the current records to `LASTDB_HOME/apps/search/inbox`. Keep the old queue separate
-from this export. Drain the export explicitly into a fresh store with `lastseek drain --home DIR
---inbox EXPORT --max-files 500`; a fresh neural store also requires `LASTSEEK_EMBEDDER=bge`.
-Repeat bounded drains until `remaining` is zero, check that no batch was unreadable, then compact
-and verify the fresh store before promoting it. Promotion must restore the store's saved source
-inbox to the live inbox. Stopping or restarting a shared database requires its owner's approval.
-
 Memory-mapped semantic vector search for LastDB. Canonical remote
 `https://github.com/EdgeVector/lastseek` (GitHub, public).
 
@@ -280,40 +258,34 @@ duration, timeout state, and the caller label. It never stores query text or
 record bodies.
 
 The same status response reports the last bounded drain under `last_drain`:
-`files`, `records`, `tombstones`, and `compacted`. `freshness_lag_ms` comes from
-the local drain watermark. These metrics do not scan LastDB or write to it.
+`files`, `records`, `tombstones`, and `compacted`. Online stores also report
+`applied_through` from the change-feed checkpoint. These metrics do not scan
+LastDB or write to it.
 
-## Ingest: change feed, key listing, and an optional file inbox
+## Ingest: change feed and key listing
 
 LastDB is Dynamo-shaped: point get, range under one hash, no table scan of
 arbitrary schemas. A first online index still needs every primary key of the
 schemas the caller named: `index` / `rebuild` page those keys with a
 `keys_only` `POST /v1/read`, hydrate records, then follow
-`POST /v1/x/changes`. The older file inbox remains for hosts that still write
-`IndexChangeBatch` files.
+`POST /v1/x/changes`. There is no file inbox: LastDB removed the Search outbox
+sink (EdgeVector/lastdb#1754).
 
 ```bash
 lastseek index --app NAME --schema S   # keys_only listing + change-feed catch-up
-lastseek drain                         # online: change feed; inbox: batch files
+lastseek drain                         # online change feed
 lastseek add < records.jsonl           # an app feeding its own corpus
 ```
 
-Inbox `drain` reads the batch files the host's outbox sink already writes to
-`$LASTDB_HOME/apps/search/inbox/`. It is **bounded** (`--max-files`, default
-2000) and reports `remaining`, because an unbounded drain over a large backlog
-is what took the machine down on 2026-08-07 — and a capped run that reports
-nothing reads as "inbox empty", which is how that backlog reached 99k files
-unnoticed. It advances a watermark rather than deleting batch files, so the
-incumbent Search app can keep reading the same inbox until cutover; `--consume`
-deletes them.
+Online `drain` follows `POST /v1/x/changes`. It is **bounded** (`--max-files`,
+default 2000) and reports `remaining`, because an unbounded catch-up can take
+the machine down. A changed list id or a feed gap rebuilds the index.
 
 Schema owners can opt an entire schema out of semantic indexing by declaring
-an explicit empty `searchable_fields` list in the host change feed. LastSeek
-treats absence of that field as the legacy "unspecified" case, but treats an
-empty list as "index nothing": upserts are suppressed and converted to
-tombstones so replaying owner records removes copies indexed under an older
-policy. `lastseek status` exposes the cumulative
-`non_searchable_records_skipped` count from the durable drain watermark.
+an explicit empty `searchable_fields` list. LastSeek treats absence of that
+field as "unspecified", but treats an empty list as "index nothing": upserts
+are suppressed and converted to tombstones so replaying owner records removes
+copies indexed under an older policy.
 
 Backfill is the owning app feeding its own records: brain and kanban can
 enumerate theirs without a scan because they dual-write the keyed secondaries
@@ -404,7 +376,7 @@ lastseek status --app brain
 lastseek schema-table                                    # refresh the node catalog table
 lastseek status                                          # older store report
 lastseek query "write amplification" --k 5 --schema Concept
-lastseek drain                                           # change feed or inbox -> index
+lastseek drain                                           # change feed -> index
 lastseek add < records.jsonl                             # an app's own corpus
 lastseek compact                                         # fold the log into the slab
 ```

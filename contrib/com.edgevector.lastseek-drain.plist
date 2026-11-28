@@ -39,7 +39,7 @@
     NOT `Background`, and this is measured rather than preferred.
 
     `ProcessType: Background` + `Nice` confines the job to efficiency cores on
-    Apple Silicon. A/B on an identical 100-file slice of the live inbox, same
+    Apple Silicon. A/B on an identical 100-file slice of a live feed, same
     binary, minutes apart on 2026-08-17:
 
         default QoS      7.4 s wall   611% CPU    74 ms/file

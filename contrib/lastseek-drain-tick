@@ -1,33 +1,14 @@
 #!/usr/bin/env bash
-# Keep the LastSeek index current. Zero LLM, no network, no node writes.
+# Keep the LastSeek online index current. Zero LLM, no network, no node writes.
 #
-# The host's outbox sink writes an IndexChangeBatch per mutation into
-# {LASTDB_HOME}/apps/search/inbox/. Without something applying them the index
-# freezes at whatever it held when it was built, and — because a stale index
-# still answers — it goes on answering from a corpus that no longer exists.
-# That silence is the failure mode: nothing surfaces "your search results are
-# two weeks old".
+# `lastseek drain` follows LastDB's POST /v1/x/changes feed. Without something
+# applying those events the index freezes at whatever it held when it was
+# built, and — because a stale index still answers — it goes on answering from
+# a corpus that no longer exists. That silence is the failure mode.
 #
-# Bounded on purpose. `lastseek drain` caps the files it applies and reports
-# `remaining`; this wrapper does one bounded pass per tick and logs what it
-# left behind. An unbounded drain over a large backlog wrote 549.80 GB in
-# twenty minutes on 2026-08-07 and took the machine down.
-#
-# CONSUMES the batches it applies, since 2026-08-08.
-#
-# It did not, originally, so the incumbent Search app could keep reading the
-# same inbox until it was retired. Measured: the incumbent does not read it. Its
-# index was last written 2026-08-07 12:53 and reports 2% coverage, and nothing
-# on this host drains it — no LaunchAgent, no routine. So the files were being
-# retained for a consumer that does not consume, and the inbox had grown to
-# 4,638 files / 745 MB and was rising.
-#
-# That is the same unbounded-inbox failure the semantic-plane milestone was
-# created about (99k files, undrained for a week), with a new cause. Retaining
-# for a dead reader is not caution; it is the leak.
-#
-# If the incumbent is ever revived as a real fallback it needs its own drain,
-# and that drain needs its own cursor — not this one's leftovers.
+# Bounded on purpose. `lastseek drain` caps the change events it applies and
+# reports `remaining`; this wrapper does one bounded pass per tick and logs
+# what it left behind.
 set -uo pipefail
 
 # `~/.local/bin` FIRST, and this directory is deliberately NOT on the path.
@@ -47,7 +28,7 @@ ts() { date -u +%FT%TZ; }
 
 # One drain at a time, so ticks cannot pile up behind a slow pass. `lastseek`
 # takes its own cross-process writer lock, so concurrency would block rather
-# than corrupt — this only keeps the queue from growing.
+# than corrupt — this only keeps ticks from stacking.
 #
 # `mkdir` because it is the one atomic test-and-set that exists everywhere:
 # macOS has no `flock(1)`, and depending on a tool that might be missing turns
@@ -66,7 +47,7 @@ if ! mkdir "$LOCKDIR" 2>/dev/null; then
 fi
 trap 'rm -rf "$LOCKDIR"' EXIT
 
-out="$(lastseek drain --max-files "$MAX_FILES" --consume 2>&1)"
+out="$(lastseek drain --max-files "$MAX_FILES" 2>&1)"
 rc=$?
 if [ $rc -ne 0 ]; then
   printf '%s drain-failed rc=%s %s\n' "$(ts)" "$rc" "$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-400)" >> "$LOG"
@@ -127,16 +108,13 @@ if [ "${pending:-0}" -ge "$MIN_OPS" ] || { [ "${pending:-0}" -gt 0 ] && [ "$age"
   fi
 fi
 
-# `lag` is the field that makes this log readable. `remaining` cannot answer
-# "is the index current": it is files left after THIS bounded pass, so a tick
-# slow enough to absorb its own StartInterval always empties the inbox and
-# always reports zero, however far behind it is. All 2,132 ticks logged before
-# 2026-08-17 reported `remaining=0`; the index was 30-59 minutes stale.
-lag=$(lastseek status 2>/dev/null | /usr/bin/sed -n 's/.*"freshness_lag_ms": *\([0-9]*\).*/\1/p' | head -1)
+# `applied_through` is the durable change-feed cursor. `remaining` alone cannot
+# answer "is the index current": it is events left after THIS bounded pass.
+applied=$(lastseek status 2>/dev/null | /usr/bin/sed -n 's/.*"applied_through": *"\([^"]*\)".*/\1/p' | head -1)
 
-printf '%s ok files=%s records=%s remaining=%s pending=%s compacted=%s lag_ms=%s\n' \
+printf '%s ok files=%s records=%s remaining=%s pending=%s compacted=%s applied_through=%s\n' \
   "$(ts)" "${files:-0}" "${records:-0}" "${remaining:-0}" "${pending:-0}" \
-  "$compacted" "${lag:-unknown}" >> "$LOG"
+  "$compacted" "${applied:-unknown}" >> "$LOG"
 
 # Keep the log bounded — it ticks all day forever.
 if [ "$(wc -l < "$LOG" 2>/dev/null || echo 0)" -gt 5000 ]; then

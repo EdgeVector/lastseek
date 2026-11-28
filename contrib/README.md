@@ -32,11 +32,10 @@ QoS clamp's, and disk politeness is the half that protects other work on a
 shared machine. Isolating it is the next measurement if lag persists — not a
 guess.
 
-The tick also now logs `pending=` and `lag_ms=`. `remaining=` alone could never
-answer "is the index current": it is files left after **this bounded pass**, so
-a tick slow enough to absorb its own `StartInterval` always empties the inbox
-and always reports zero. Every one of 2,132 ticks logged before 2026-08-17 read
-`remaining=0` while the corpus behind `brain ask` was 30–59 minutes stale.
+The tick also now logs `pending=` and `applied_through=`. `remaining=` alone
+could never answer "is the index current": it is events left after **this
+bounded pass**, so a tick that absorbs its own `StartInterval` always reports
+zero even when the corpus is stale.
 
 ## What is deliberately unchanged
 
@@ -61,11 +60,8 @@ launchctl unload "$HOME/Library/LaunchAgents/com.edgevector.lastseek-drain.plist
 launchctl load   "$HOME/Library/LaunchAgents/com.edgevector.lastseek-drain.plist"
 ```
 
-Verify with `lastseek status`: `freshness_lag_ms` should fall within a few
-ticks, and `lastseek status --queue` shows the backlog it is working through.
-If it does not fall, the fence was not the binding constraint and the next
-suspect is the arrival mix — see the admission work, which is a separate
-change.
+Verify with `lastseek status`: `applied_through` should advance across ticks,
+and `last_drain.remaining` should trend to zero when the feed is quiet.
 
 The plist still carries an absolute `StandardOutPath`; launchd does not expand
 `$HOME` there, which is why the install line rewrites it.

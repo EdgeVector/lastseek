@@ -18,7 +18,6 @@ pub mod metrics;
 pub mod online;
 pub mod schema;
 mod search_catalog;
-pub mod search_queue;
 pub mod source_counts;
 pub mod store;
 
@@ -57,8 +56,6 @@ pub enum LastSeekError {
         "the LastDB changes list changed; the saved position is void and the index must be rebuilt"
     )]
     ChangesListReplaced,
-    #[error("Search rebuild required: LastDB stopped the change feed after Search was disabled or its queue reached the limit. Rebuild a fresh LastSeek store from all current LastDB records before the owner clears .rebuild-required; database writes continue.")]
-    SearchRebuildRequired,
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("json: {0}")]

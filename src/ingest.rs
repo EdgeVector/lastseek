@@ -1,46 +1,17 @@
-//! Ingest — turning LastDB's index-change feed into indexable records.
+//! Turn LastDB record fields into indexable records.
 //!
-//! # There is no backfill scan, and there cannot be one
-//!
-//! LastDB is Dynamo-shaped: point get, range under one hash, **no scan**. So
-//! "page every schema to build the first index" is not a path LastSeek is
-//! allowed to have. Ingest is therefore two things, neither of which enumerates
-//! LastDB:
-//!
-//! - **Drain** (this module): the host's outbox sink writes one
-//!   `IndexChangeBatch` JSON file per mutation into
-//!   `{LASTDB_HOME}/apps/search/inbox/`. LastSeek reads that directory. It is a
-//!   push feed off the write path, which is why this crate has no LastDB client
-//!   in `Cargo.toml` — the "app on top, from the outside" boundary is literal.
-//! - **Backfill**: the owning app feeds its own corpus to `lastseek add` as
-//!   JSONL. brain and kanban can enumerate their records without a scan because
-//!   they dual-write the secondaries that make enumeration keyed. A central
-//!   backfill would have to guess, for every app forever, which fields are
-//!   prose.
-//!
-//! # Why the drain is bounded and non-destructive
-//!
-//! **Bounded** because the predecessor's was not: on 2026-08-07 an unbounded
-//! drain over a large backlog wrote 549.80 GB in twenty minutes and took the
-//! machine down. A drain here is a repeatable unit of work with a file cap that
-//! reports what it left behind. A capped run that stays silent reads as
-//! "finished", which is how that backlog reached 99k files unnoticed.
-//!
-//! **Non-destructive by default** because the incumbent Search app is still
-//! live and reads the same inbox. LastSeek advances a watermark over the batch
-//! filenames rather than deleting them; only `--consume` removes files.
+//! Online rebuild and drain construct a [`Batch`] in memory from
+//! `POST /v1/read` results and the change feed. There is no file inbox: LastDB
+//! removed the Search outbox sink (EdgeVector/lastdb#1754).
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::schema::SchemaTable;
 use crate::store::Record;
-use crate::LastSeekError;
 
-/// Per-run file cap. See the module doc — the number matters less than the
-/// existence of a bound and a report of what was left.
+/// Per-run change-event cap for online `drain`.
 pub const DEFAULT_MAX_FILES: usize = 2000;
 
 /// Fields whose classification bars them from an index. Mirrors the host's
@@ -65,14 +36,14 @@ pub struct IndexChange {
     #[serde(default)]
     pub kind: String,
     pub key_value: KeyValue,
-    #[serde(default, alias = "fields_and_values")]
+    #[serde(default)]
     pub record_fields: Option<BTreeMap<String, serde_json::Value>>,
 }
 
-/// One host-written batch.
+/// One batch of changes for a single schema.
 ///
-/// `schema_name` here is the registry `name`, **not** an identity hash — that
-/// is measured, not assumed (see `crate::schema`). Translating it is the whole
+/// `schema_name` is the registry `name`, **not** an identity hash — that is
+/// measured, not assumed (see `crate::schema`). Translating it is the whole
 /// job of `Batch::records`.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Batch {
@@ -88,8 +59,8 @@ pub struct Batch {
 /// True when a field's classifications permit indexing.
 ///
 /// No classifications means allow: the host omits them for most schemas, and
-/// defaulting to deny would empty the index. `searchable_fields`, when the batch
-/// carries it, is the narrower gate.
+/// defaulting to deny would empty the index. `searchable_fields`, when set,
+/// is the narrower gate.
 pub(crate) fn field_is_indexable(classes: Option<&Vec<String>>) -> bool {
     let Some(classes) = classes else {
         return true;
@@ -156,8 +127,6 @@ pub struct BatchRecords {
     pub tombstones: Vec<Record>,
     pub skipped: Option<SkipReason>,
     /// Upserts suppressed because the owner declared zero searchable fields.
-    /// Count rows, not batches, so status remains meaningful when batches are
-    /// coalesced differently by the host.
     pub non_searchable_records_skipped: usize,
 }
 
@@ -249,205 +218,4 @@ impl Batch {
             non_searchable_records_skipped,
         }
     }
-}
-
-/// How far the drain has read.
-///
-/// A watermark rather than deletion, because the incumbent Search app reads the
-/// same inbox and is still live. Batch filenames are `<epoch_ms>_<uuid>.json`,
-/// so the time prefix gives a total order that is stable across runs — and
-/// stays stable while the millisecond count is 13 digits, i.e. until 2286.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct Watermark {
-    /// Highest batch filename applied. Empty means nothing has been applied.
-    #[serde(default)]
-    pub applied_through: String,
-    #[serde(default)]
-    pub files_applied: u64,
-    /// Cumulative owner-declared non-searchable upserts suppressed by drain.
-    /// Persisted beside the watermark so `lastseek status` can expose the
-    /// policy even when no drain is currently running.
-    #[serde(default)]
-    pub non_searchable_records_skipped: u64,
-}
-
-impl Watermark {
-    pub fn path(home: &Path) -> PathBuf {
-        home.join("drain.watermark.json")
-    }
-
-    pub fn load(home: &Path) -> Self {
-        std::fs::read(Self::path(home))
-            .ok()
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default()
-    }
-
-    /// Lives under the store root, so it is written the way every other
-    /// file there is: owner-only at creation, never at the umask.
-    pub fn save(&self, home: &Path) -> Result<(), LastSeekError> {
-        crate::store::create_private_dir_all(home)?;
-        crate::store::write_private_atomic(&Self::path(home), &serde_json::to_vec_pretty(self)?)
-    }
-}
-
-/// Default inbox: the one the host's outbox sink already writes to.
-///
-/// Deliberately `apps/search/inbox` and not a LastSeek-specific path. The
-/// LastDB outbox sink writes that directory. A private inbox would receive
-/// nothing.
-pub fn default_inbox() -> PathBuf {
-    if let Ok(v) = std::env::var("LASTSEEK_INBOX") {
-        return v.into();
-    }
-    let home = std::env::var("LASTDB_HOME").unwrap_or_else(|_| {
-        let base = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-        format!("{base}/.lastdb")
-    });
-    Path::new(&home).join("apps").join("search").join("inbox")
-}
-
-/// The epoch-millisecond prefix of a batch filename.
-///
-/// Batch files are named `<epoch_ms>_<uuid>.json`, which is what makes the
-/// watermark a total order. The same prefix is the only clock LastSeek has for
-/// how old the work it has applied is — the host writes the file when it
-/// captures the mutation, so `now - prefix` is the age of the newest change in
-/// the index, without asking the node anything.
-pub fn batch_epoch_ms(name: &str) -> Option<u64> {
-    name.split('_').next()?.parse::<u64>().ok()
-}
-
-fn now_epoch_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
-}
-
-/// How far behind the node the applied corpus is, in milliseconds.
-///
-/// `None` when nothing has been applied yet, or when the watermark does not
-/// carry a parseable time prefix — reported as absent rather than as zero,
-/// because "fresh" and "unknown" are different answers and a consumer deciding
-/// whether to trust a semantic read depends on telling them apart.
-///
-/// # Why this field exists
-///
-/// It is the signal `remaining` could never be. `remaining` is "files left
-/// after this bounded pass", so a drain tick slow enough to absorb its own
-/// interval always empties the inbox and always reports zero — however far
-/// behind it is. Measured on 2026-08-17: every one of 2,132 logged ticks
-/// reported `remaining=0` while the index served `brain ask` from a corpus
-/// 30–59 minutes stale.
-pub fn freshness_lag_ms(applied_through: &str) -> Option<u64> {
-    let applied = batch_epoch_ms(applied_through)?;
-    Some(now_epoch_ms().saturating_sub(applied))
-}
-
-/// Inbox backlog, for the opt-in `--queue` half of `status`.
-#[derive(Debug, Clone, Serialize)]
-pub struct QueueStats {
-    /// Batch files strictly after the watermark — real work still to apply.
-    pub pending: usize,
-    /// Age of the oldest such file. This is the lag a consumer will still be
-    /// served once the current pass finishes, so it is the forward-looking
-    /// number where `freshness_lag_ms` is the current one.
-    pub oldest_pending_age_ms: Option<u64>,
-    /// Files strictly BELOW the watermark that are still on disk. The drain
-    /// selects `name > applied_through`, so it will never look at these again
-    /// — they are stranded, not queued, and are counted apart rather than
-    /// folded into `pending`.
-    ///
-    /// Only meaningful for a drain that runs `--consume`, which is what the
-    /// host tick does: without it, every applied file legitimately remains and
-    /// this counts the whole applied history. The file exactly AT the
-    /// watermark is the last one applied and is never counted.
-    ///
-    /// On the primary host this reads 17 — a band of batches from
-    /// 2026-08-16T04:01Z that a rewound watermark skipped past, invisible to
-    /// `remaining` because `remaining` only ever looks forward.
-    pub stranded_below_watermark: usize,
-}
-
-/// Count the inbox without reading any batch body.
-///
-/// Kept opt-in behind `--queue`: this is one `read_dir`, but the plane clients
-/// in brain and kanban call `lastseek status` to decide whether the plane is
-/// available, and a directory that has held 127,000 entries on this host is not
-/// something a health check should walk on every semantic query. A health check
-/// has to be cheaper than the thing it checks.
-pub fn queue_stats(inbox: &Path, after: &str) -> Result<QueueStats, LastSeekError> {
-    if !inbox.is_dir() {
-        return Ok(QueueStats {
-            pending: 0,
-            oldest_pending_age_ms: None,
-            stranded_below_watermark: 0,
-        });
-    }
-    let now = now_epoch_ms();
-    let mut pending = 0usize;
-    let mut stranded = 0usize;
-    let mut oldest: Option<u64> = None;
-    for entry in std::fs::read_dir(inbox)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().to_string();
-        if !name.ends_with(".json") || name.starts_with('.') {
-            continue;
-        }
-        // `== after` is the file the watermark names — the last one applied,
-        // not something skipped.
-        if name.as_str() == after {
-            continue;
-        }
-        if name.as_str() < after {
-            stranded += 1;
-            continue;
-        }
-        pending += 1;
-        if let Some(ms) = batch_epoch_ms(&name) {
-            oldest = Some(oldest.map_or(ms, |o: u64| o.min(ms)));
-        }
-    }
-    Ok(QueueStats {
-        pending,
-        oldest_pending_age_ms: oldest.map(|ms| now.saturating_sub(ms)),
-        stranded_below_watermark: stranded,
-    })
-}
-
-/// Batch files strictly after `after`, in order, at most `max` of them.
-///
-/// Returns `(files, remaining)`. `remaining` is what the cap left behind, so a
-/// caller can report it instead of implying the inbox is empty.
-pub fn pending_batches(
-    inbox: &Path,
-    after: &str,
-    max: usize,
-) -> Result<(Vec<PathBuf>, usize), LastSeekError> {
-    crate::search_queue::ensure_current(inbox)?;
-    if !inbox.is_dir() {
-        return Ok((Vec::new(), 0));
-    }
-    let mut names: Vec<String> = Vec::new();
-    for entry in std::fs::read_dir(inbox)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().to_string();
-        if !name.ends_with(".json") || name.starts_with('.') {
-            continue;
-        }
-        if name.as_str() <= after {
-            continue;
-        }
-        names.push(name);
-    }
-    names.sort();
-    let total = names.len();
-    let taken = names.len().min(max);
-    let files = names
-        .into_iter()
-        .take(taken)
-        .map(|n| inbox.join(n))
-        .collect();
-    Ok((files, total - taken))
 }
