@@ -282,18 +282,22 @@ The same status response reports the last bounded drain under `last_drain`:
 `files`, `records`, `tombstones`, and `compacted`. `freshness_lag_ms` comes from
 the local drain watermark. These metrics do not scan LastDB or write to it.
 
-## Ingest: a push feed and an app-driven backfill — no scan
+## Ingest: change feed, key listing, and an optional file inbox
 
-LastDB is Dynamo-shaped: point get, range under one hash, **no scan**. So
-"page every schema to build the first index" is not a path LastSeek has.
+LastDB is Dynamo-shaped: point get, range under one hash, no table scan of
+arbitrary schemas. A first online index still needs every primary key of the
+schemas the caller named: `index` / `rebuild` page those keys with a
+`keys_only` `POST /v1/read`, hydrate records, then follow
+`POST /v1/x/changes`. The older file inbox remains for hosts that still write
+`IndexChangeBatch` files.
 
 ```bash
-lastseek drain                  # apply the host's IndexChangeBatch feed
-# Current batches carry record_fields. Queued fields_and_values batches remain readable.
-lastseek add < records.jsonl    # an app feeding its own corpus
+lastseek index --app NAME --schema S   # keys_only listing + change-feed catch-up
+lastseek drain                         # online: change feed; inbox: batch files
+lastseek add < records.jsonl           # an app feeding its own corpus
 ```
 
-`drain` reads the batch files the host's outbox sink already writes to
+Inbox `drain` reads the batch files the host's outbox sink already writes to
 `$LASTDB_HOME/apps/search/inbox/`. It is **bounded** (`--max-files`, default
 2000) and reports `remaining`, because an unbounded drain over a large backlog
 is what took the machine down on 2026-08-07 — and a capped run that reports
@@ -363,18 +367,21 @@ separate download is needed. `lastseek` looks for the model in this order:
 4. `share/lastseek/models/bge-small-en-v1.5` next to the installed binary
    (the Homebrew location).
 
-When `LASTDB_APP_DATA` is set, the index, changes cursor, schema table and
-declared counts default to that directory. Without it, they stay under
-`~/.lastseek`.
+When `LASTDB_APP_DATA` is set, the older index, changes cursor, schema table
+and declared counts default to that directory. Without it, they stay under
+`~/.lastseek`. App indexes always follow `$LASTSEEK_HOME/apps` (or
+`~/.lastseek/apps`), not `LASTDB_APP_DATA`.
 
 The public binaries are licensed under Apache-2.0 (see `LICENSE`). Bundled
 third-party code is listed in `THIRD_PARTY_NOTICES`. The source is public under the same license.
 
 ### Fetching the bge-small-en-v1.5 weights
 
-Neither the weights nor a fetch step ship in this repo, and CI never fetches
-them. To use `LASTSEEK_EMBEDDER=bge` locally, download the five files FastEmbed
-itself would pull from `Xenova/bge-small-en-v1.5` into
+Neither the weights nor a fetch step ship in this repo. The required
+`ci-required` gate never fetches them. The separate `LastSeek on a LastDB node`
+workflow downloads the pinned model into a CI cache so it can build with
+`--features neural`. To use `LASTSEEK_EMBEDDER=bge` locally, download the five
+files FastEmbed itself would pull from `Xenova/bge-small-en-v1.5` into
 `~/.lastseek/models/bge-small-en-v1.5` (or `$LASTSEEK_MODEL_DIR`):
 
 ```bash
@@ -390,10 +397,13 @@ done
 ## Usage
 
 ```bash
-lastseek schema-table                                   # refresh the node catalog table
-lastseek status                                          # rows, embedder, table, catalog gaps
+lastseek index  --app brain --schema brain/Design --schema brain/Decision
+lastseek search --app brain "write amplification" --k 5
+lastseek status --app brain
+lastseek schema-table                                    # refresh the node catalog table
+lastseek status                                          # older store report
 lastseek query "write amplification" --k 5 --schema Concept
-lastseek drain                                           # host feed -> index
+lastseek drain                                           # change feed or inbox -> index
 lastseek add < records.jsonl                             # an app's own corpus
 lastseek compact                                         # fold the log into the slab
 ```
