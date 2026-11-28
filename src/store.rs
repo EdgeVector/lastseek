@@ -130,10 +130,9 @@ fn gen_dir_name(generation: u64) -> String {
 /// # The ingest convention, stated
 ///
 /// `schema_identity` holds a **canonical schema identity key** — the
-/// `identity_hash` the Schema Service publishes for the schema, resolved from
-/// the registry `name` a host batch carries (see `crate::schema`). It is never
-/// a readable descriptive name, and never the node's locally recomputed
-/// identity hash.
+/// `identity_hash` the LastDB node catalog publishes for the schema, resolved
+/// from the catalog `name` a host batch carries (see `crate::schema`). It is
+/// never a readable descriptive name.
 ///
 /// This used to be an unstated `schema_name: String`, and that omission was the
 /// whole of two live defects: the predecessor's host wrote the registry `name`
@@ -606,9 +605,9 @@ impl VectorStore {
 
     /// Every schema identity key this generation has interned.
     ///
-    /// Scope resolution consults this as its last tier, so a schema whose owner
-    /// has not published to the Schema Service stays searchable by the key
-    /// ingest saw rather than becoming unaddressable.
+    /// Scope resolution consults this as its last tier, so a schema the cached
+    /// catalog has not listed stays searchable by the key ingest saw rather
+    /// than becoming unaddressable.
     pub fn interned_schemas(&self) -> &[String] {
         &self.manifest.schemas
     }

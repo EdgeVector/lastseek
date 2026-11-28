@@ -1,14 +1,8 @@
 //! Corpus coverage: vectors held compared with the live records that exist.
 //!
-//! The node catalog and the Schema Service describe the same schemas with
-//! different identity hashes on the live host. The stable join is the registry
-//! `name`, so coverage follows the ingest path exactly:
+//! Coverage joins the node catalog to the index the same way ingest does:
 //!
-//! `node catalog.name -> Schema Service identity_hash -> LastSeek schema id`
-//!
-//! The node's locally recomputed `identity_hash` is deliberately not
-//! deserialized. Using it here produced the predecessor's false 2.7% coverage
-//! alarm over a working index.
+//! `node catalog.name -> node identity_hash -> LastSeek schema id`
 //!
 //! # The denominator is declared, not counted here
 //!
@@ -26,17 +20,16 @@
 //! back to being invisible.
 //!
 //! The catalog count is still carried, as `partition_rows`, because it is
-//! genuinely useful — it is just not a denominator.
+//! genuinely useful — it is just not a denominator. The node no longer counts
+//! on the list path (`include_counts` is refused), so listed schemas report
+//! `partition_rows: null` with `partition_rows_note: "unknown"`.
 //!
 //! # A catalog count can be unknown
 //!
-//! A format 7 LastDB home sends `record_count: null` when it did not count a
-//! schema: an unfiltered count fails above 10,000 records, and any count
-//! failure is unknown, never zero. LastSeek reports such a schema with
-//! `partition_rows: null` and `partition_rows_note: "unknown"`. It does not
-//! page the schema to count it: that is one cursor walk per schema on every
-//! `--coverage` call. Coverage does not divide by this count, so the rating
-//! does not change.
+//! LastSeek reports such a schema with `partition_rows: null` and
+//! `partition_rows_note: "unknown"`. It does not page the schema to count it:
+//! that is one cursor walk per schema on every `--coverage` call. Coverage does
+//! not divide by this count, so the rating does not change.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -62,8 +55,6 @@ pub const STATE_UNKNOWN_SOURCE: &str = "unknown_source";
 
 #[derive(Debug, Deserialize)]
 struct CatalogEnvelope {
-    #[serde(default)]
-    counts_included: bool,
     #[serde(default)]
     schemas: Vec<CatalogEntry>,
 }
@@ -145,27 +136,18 @@ impl CoverageReport {
         declared: &SourceCounts,
         floor: f64,
     ) -> Result<Self, LastSeekError> {
-        let catalog: CatalogEnvelope = serde_json::from_slice(bytes)?;
-        if !catalog.counts_included {
-            return Err(LastSeekError::Embedder(
-                "LastDB schema catalog omitted record counts; status requires include_counts=true"
-                    .into(),
-            ));
-        }
+        let root: serde_json::Value = serde_json::from_slice(bytes)?;
+        let catalog = root.get("data").cloned().unwrap_or(root);
+        let catalog: CatalogEnvelope = serde_json::from_value(catalog)?;
 
         let mut joined: BTreeMap<String, JoinedSchema> = BTreeMap::new();
         for entry in catalog.schemas {
-            // This is the load-bearing join. Never substitute the catalog's
-            // identity_hash: the node recomputes it, while ingest keys on SS.
             let identity = table
                 .identity_for_name(&entry.name)
                 .unwrap_or(&entry.name)
                 .to_string();
             let row = joined.entry(identity.clone()).or_default();
             row.registry_names.insert(entry.name);
-            // Several live catalog identities expose the same logical Card
-            // rows. Collapsing aliases by canonical identity and taking max
-            // prevents one corpus from multiplying the denominator.
             match entry.record_count {
                 Some(count) => row.source_records = row.source_records.max(count),
                 None => row.source_records_unknown = true,

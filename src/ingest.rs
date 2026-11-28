@@ -146,8 +146,8 @@ fn fields_to_text(
 /// silently skipped everything looks exactly like a drain with nothing to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SkipReason {
-    /// The Schema Service table does not know this batch's registry `name`.
-    SchemaUnknownToSchemaService,
+    /// The cached node catalog does not know this batch's registry `name`.
+    SchemaUnknownToCatalog,
 }
 
 #[derive(Debug, Clone)]
@@ -164,18 +164,17 @@ pub struct BatchRecords {
 impl Batch {
     /// Translate this batch into records keyed on a canonical identity.
     ///
-    /// The registry `name` becomes the Schema Service `identity_hash`. When SS
-    /// does not know the schema, the batch is still indexed — under the registry
-    /// `name` — and reported as `SchemaUnknownToSchemaService`. Dropping it would
-    /// make "any app can search its own records" false for every app that has
-    /// not published to SS, of which there were 71 on the live node when this
-    /// was written.
+    /// The catalog `name` becomes the node's `identity_hash`. When the cached
+    /// catalog does not know the schema, the batch is still indexed — under the
+    /// catalog `name` — and reported as `SchemaUnknownToCatalog`. Dropping it
+    /// would make "any app can search its own records" false for schemas the
+    /// table has not yet listed.
     pub fn records(&self, table: &SchemaTable) -> BatchRecords {
         let (identity, skipped) = match table.identity_for_name(&self.schema_name) {
             Some(id) => (id.to_string(), None),
             None => (
                 self.schema_name.clone(),
-                Some(SkipReason::SchemaUnknownToSchemaService),
+                Some(SkipReason::SchemaUnknownToCatalog),
             ),
         };
 

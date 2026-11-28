@@ -11,7 +11,1143 @@
     "runtime": "command",
     "entrypoint": "dist/lastseek"
   },
-  "schemas": [],
+  "schemas": [
+    {
+      "name": "brain/Design",
+      "owner_app_id": "brain",
+      "descriptive_name": "Design",
+      "purpose_statement": "Design",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Task",
+      "owner_app_id": "brain",
+      "descriptive_name": "Task",
+      "purpose_statement": "Task",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "parent_design_slug",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "parent_design_slug": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "parent_design_slug": "the slug of the parent design of a knowledge task; empty when no parent is assigned",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "parent_design_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_design": {
+            "kind": "hash_range",
+            "range_type": "String",
+            "allow_absent": true
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "parent_design_slug": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Concept",
+      "owner_app_id": "brain",
+      "descriptive_name": "Concept",
+      "purpose_statement": "Reusable framework, pattern, or protocol recorded for cross-session reuse",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Preference",
+      "owner_app_id": "brain",
+      "descriptive_name": "Preference",
+      "purpose_statement": "User-stated directive applied across future decisions",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Reference",
+      "owner_app_id": "brain",
+      "descriptive_name": "Reference",
+      "purpose_statement": "Pointer to an external resource useful for future lookup",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Agent",
+      "owner_app_id": "brain",
+      "descriptive_name": "Agent",
+      "purpose_statement": "Persistent assistant identity with role and behavior conventions",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Project",
+      "owner_app_id": "brain",
+      "descriptive_name": "Project",
+      "purpose_statement": "Active in-flight feature work tracked over its lifecycle",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Spike",
+      "owner_app_id": "brain",
+      "descriptive_name": "Spike",
+      "purpose_statement": "Time-boxed investigation or exploration with a defined conclusion",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Sop",
+      "owner_app_id": "brain",
+      "descriptive_name": "Sop",
+      "purpose_statement": "Standard operating procedure: a repeatable step-by-step process an agent follows to perform a recurring task",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/Decision",
+      "owner_app_id": "brain",
+      "descriptive_name": "Decision",
+      "purpose_statement": "A call a human made \u2014 the choice, its rationale, and outcome \u2014 kept as an auditable trail",
+      "schema_type": "Hash",
+      "fields": [
+        "knowledge_record_slug",
+        "knowledge_record_title",
+        "knowledge_record_markdown",
+        "knowledge_record_status",
+        "north_star_slug",
+        "decision_gate_slug",
+        "decision_maker_identifier",
+        "decision_date_text",
+        "knowledge_record_tag_labels",
+        "knowledge_record_created_at",
+        "knowledge_record_updated_at"
+      ],
+      "field_types": {
+        "knowledge_record_slug": "String",
+        "knowledge_record_title": "String",
+        "knowledge_record_markdown": "String",
+        "knowledge_record_status": "String",
+        "north_star_slug": "String",
+        "decision_gate_slug": "String",
+        "decision_maker_identifier": "String",
+        "decision_date_text": "String",
+        "knowledge_record_tag_labels": {
+          "Array": "String"
+        },
+        "knowledge_record_created_at": "DateTime",
+        "knowledge_record_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "knowledge_record_title": "the one-line title of a knowledge record",
+        "knowledge_record_markdown": "the Markdown text of a knowledge record",
+        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
+        "north_star_slug": "the slug of the North Star that owns the outcome; empty when no North Star is assigned",
+        "decision_gate_slug": "the slug of the decision gate that a decision clears; empty when no gate is assigned",
+        "decision_maker_identifier": "the person or agent identifier supplied as the maker of a decision",
+        "decision_date_text": "the date text supplied by the decision author; an empty value denotes no supplied date",
+        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
+        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
+        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
+      },
+      "field_classifications": {
+        "knowledge_record_title": [
+          "word"
+        ],
+        "knowledge_record_markdown": [
+          "word"
+        ]
+      },
+      "field_data_classifications": {
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_title": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_markdown": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_status": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "north_star_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "decision_gate_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "decision_maker_identifier": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "decision_date_text": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_tag_labels": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {
+          "recent": {
+            "kind": "hash_range",
+            "range_type": "String"
+          },
+          "by_status": {
+            "kind": "hash_range",
+            "range_type": "String"
+          }
+        }
+      },
+      "field_versions": {
+        "knowledge_record_slug": 1,
+        "knowledge_record_title": 1,
+        "knowledge_record_markdown": 1,
+        "knowledge_record_status": 1,
+        "north_star_slug": 1,
+        "decision_gate_slug": 1,
+        "decision_maker_identifier": 1,
+        "decision_date_text": 1,
+        "knowledge_record_tag_labels": 1,
+        "knowledge_record_created_at": 1,
+        "knowledge_record_updated_at": 1
+      }
+    },
+    {
+      "name": "brain/BrainAttachmentIndex",
+      "owner_app_id": "brain",
+      "descriptive_name": "BrainAttachmentIndex",
+      "purpose_statement": "Per-record list of file attachments on an fbrain knowledge record; filename metadata is searchable, attachment content is not",
+      "schema_type": "Hash",
+      "fields": [
+        "attachment_lookup_key",
+        "knowledge_record_type",
+        "knowledge_record_slug",
+        "attachment_file_names",
+        "attachment_metadata_list_json",
+        "attachment_list_created_at",
+        "attachment_list_updated_at"
+      ],
+      "field_types": {
+        "attachment_lookup_key": "String",
+        "knowledge_record_type": "String",
+        "knowledge_record_slug": "String",
+        "attachment_file_names": {
+          "Array": "String"
+        },
+        "attachment_metadata_list_json": "String",
+        "attachment_list_created_at": "DateTime",
+        "attachment_list_updated_at": "DateTime"
+      },
+      "field_descriptions": {
+        "attachment_lookup_key": "the attachment-list key __attidx__ followed by the SHA-256 digest of the owning record type and slug",
+        "knowledge_record_type": "the record type that names one kind of knowledge record",
+        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
+        "attachment_file_names": "the file names attached to a knowledge record",
+        "attachment_metadata_list_json": "a JSON-encoded list of attachment names, file references, sizes, media types and added times",
+        "attachment_list_created_at": "the RFC 3339 instant when an attachment metadata list was created",
+        "attachment_list_updated_at": "the RFC 3339 instant when an attachment metadata list was last updated"
+      },
+      "field_classifications": {
+        "attachment_lookup_key": [
+          "no_index",
+          "metadata"
+        ],
+        "knowledge_record_type": [
+          "no_index",
+          "metadata"
+        ],
+        "knowledge_record_slug": [
+          "no_index",
+          "metadata"
+        ],
+        "attachment_file_names": [
+          "word"
+        ],
+        "attachment_metadata_list_json": [
+          "no_index",
+          "metadata"
+        ],
+        "attachment_list_created_at": [
+          "no_index",
+          "metadata"
+        ],
+        "attachment_list_updated_at": [
+          "no_index",
+          "metadata"
+        ]
+      },
+      "field_data_classifications": {
+        "attachment_lookup_key": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_type": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "knowledge_record_slug": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "attachment_file_names": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "attachment_metadata_list_json": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "attachment_list_created_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        },
+        "attachment_list_updated_at": {
+          "sensitivity_level": 0,
+          "data_domain": "general"
+        }
+      },
+      "record_keys": {
+        "primary": {
+          "kind": "hash"
+        },
+        "alternates": {}
+      },
+      "field_versions": {
+        "attachment_lookup_key": 1,
+        "knowledge_record_type": 1,
+        "knowledge_record_slug": 1,
+        "attachment_file_names": 1,
+        "attachment_metadata_list_json": 1,
+        "attachment_list_created_at": 1,
+        "attachment_list_updated_at": 1
+      }
+    }
+  ],
   "access": {
     "read": [
       "brain/Design",
@@ -27,7 +1163,9 @@
       "brain/BrainAttachmentIndex"
     ],
     "write": [],
-    "extensions": ["changes"]
+    "extensions": [
+      "changes"
+    ]
   },
   "outbox_format_version": 1,
   "install": {

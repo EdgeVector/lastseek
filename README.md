@@ -153,23 +153,23 @@ never a post-filter over a global top-k — that silently returns fewer than `k`
 results, or none, whenever the scoped schema is not already in the global head.
 This is a correctness property, not an optimisation.
 
-## Schema scope resolves through the Schema Service
+## Schema scope resolves through the LastDB node catalog
 
 `--schema` takes what a caller would naturally write:
 
 ```bash
 lastseek query "durable compaction" --schema Card        # readable name
 lastseek query "durable compaction" --schema bc941dbc…   # identity hash
-lastseek query "durable compaction" --schema 183416…     # registry name
+lastseek query "durable compaction" --schema brain/Concept  # catalog name
 ```
 
 The index keys rows on a canonical **schema identity hash**, and the readable
-name → identity table comes from the **Schema Service**, directly — SS holds the
-definitive names. Refresh it with `lastseek schema-table`; it caches to
-`~/.lastseek/schema-table.json`.
+name → identity table comes from the LastDB node's schema catalog
+(`GET /api/schemas` over the Unix socket). Refresh it with
+`lastseek schema-table`; it caches to `~/.lastseek/schema-table.json`.
 
-A readable name is deliberately **set-valued**: `Card` is six distinct
-identities on the live registry, and resolving to one of them would be a quiet
+A readable name is deliberately **set-valued**: `Card` can be several distinct
+identities on a live catalog, and resolving to one of them would be a quiet
 version of the bug below.
 
 **A schema name that resolves to nothing is an error, never an empty result.**
@@ -192,11 +192,9 @@ that key, and never a readable name.
 ## Coverage: the owning app declares the denominator
 
 **Coverage is opt-in — `lastseek status --coverage`.** Computing it reads the
-node's schema catalog *with row counts*, which counts rows across ~1,141
-schemas. On the primary, measured with `lastdb ops`, that made
-`client=lastseek kind=schema` the single worst consumer on the node: 244 calls,
-5,519,430 ms total, 194 cold shard loads per call, one call at 749,904 ms — and
-it dragged unrelated reads into timeouts.
+node's schema catalog. The node no longer counts records on the list path;
+partition row counts in the report stay unknown unless a catalog still
+supplies them.
 
 What turned an expensive report into a node-wide problem was putting it on the
 DEFAULT `status` verb, because brain's and kanban's plane client calls
@@ -322,21 +320,16 @@ every app forever, which of its fields are prose.
 `lastseek status` compares vectors held with source records available for each
 schema and reports `state: healthy|degraded`. The default healthy floor is 95%;
 override it with `--coverage-floor` only when an operator deliberately wants a
-different policy. Source counts come from
-`GET /api/schemas?include_counts=true` over the LastDB Unix socket. This is the
-status half of LastSeek's existing LastDB relationship (records and changes),
-not a third outside dependency; Schema Service remains the independent source
-of definitive names and canonical identities.
+different policy. The schema list comes from `GET /api/schemas` over the
+LastDB Unix socket. This is the status half of LastSeek's existing LastDB
+relationship (records and changes), not a third outside dependency.
 
-Coverage deliberately joins `catalog.name -> Schema Service identity ->
-LastSeek interned id`. It never keys on the node catalog's `identity_hash`,
-which is recomputed by the running node and disagrees with Schema Service on
-the live brain/kanban schemas. Multiple catalog aliases that resolve to one
+Coverage joins `catalog.name -> node identity_hash -> LastSeek interned id`,
+the same path ingest uses. Multiple catalog aliases that resolve to one
 canonical identity are collapsed using the maximum record count rather than
-summed, so the six `Card` identities cannot multiply one logical denominator.
-If the catalog cannot be read, status fails closed as `degraded` with a
-`coverage.available: false` diagnostic instead of claiming health from
-internal consistency alone.
+summed, so several `Card` identities cannot multiply one logical denominator.
+If the catalog cannot be read, status reports `coverage.available: false`
+instead of claiming health from internal consistency alone.
 
 ## Embedders
 
@@ -397,8 +390,8 @@ done
 ## Usage
 
 ```bash
-lastseek schema-table                                   # refresh the SS name table
-lastseek status                                          # rows, embedder, table, SS gaps
+lastseek schema-table                                   # refresh the node catalog table
+lastseek status                                          # rows, embedder, table, catalog gaps
 lastseek query "write amplification" --k 5 --schema Concept
 lastseek drain                                           # host feed -> index
 lastseek add < records.jsonl                             # an app's own corpus
