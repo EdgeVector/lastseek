@@ -157,18 +157,26 @@ impl SchemaTable {
         Ok(())
     }
 
-    /// Default cache location: `<lastseek home>/../schema-table.json`, i.e.
-    /// beside the index rather than inside it, because the table survives an
-    /// index rebuild.
+    /// Default cache location under the LastSeek home (beside `apps/` and
+    /// the older `index/`), because the table survives an index rebuild.
+    ///
+    /// Order: `$LASTSEEK_SCHEMA_TABLE`, then `$LASTSEEK_HOME/schema-table.json`,
+    /// then `$LASTDB_APP_DATA/schema-table.json` when the launcher set it and
+    /// `LASTSEEK_HOME` is unset, then `~/.lastseek/schema-table.json`.
     pub fn default_path() -> std::path::PathBuf {
         if let Ok(v) = std::env::var("LASTSEEK_SCHEMA_TABLE") {
             return v.into();
         }
+        if std::env::var_os("LASTSEEK_HOME")
+            .filter(|value| !value.is_empty())
+            .is_some()
+        {
+            return crate::lastseek_home_dir().join("schema-table.json");
+        }
         if let Some(data) = crate::app_data_dir() {
             return data.join("schema-table.json");
         }
-        let base = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-        Path::new(&base).join(".lastseek").join("schema-table.json")
+        crate::lastseek_home_dir().join("schema-table.json")
     }
 
     pub fn is_empty(&self) -> bool {

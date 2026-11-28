@@ -34,6 +34,19 @@ pub fn app_data_dir() -> Option<PathBuf> {
     Some(PathBuf::from(value))
 }
 
+/// LastSeek's own home: `$LASTSEEK_HOME` when set and non-empty, otherwise
+/// `~/.lastseek`. App indexes, the schema table, and declared source counts
+/// all live under this directory. `LASTDB_APP_DATA` does not move it.
+pub fn lastseek_home_dir() -> PathBuf {
+    match std::env::var_os("LASTSEEK_HOME").filter(|value| !value.is_empty()) {
+        Some(value) => PathBuf::from(value),
+        None => {
+            let base = std::env::var_os("HOME").unwrap_or_else(|| ".".into());
+            PathBuf::from(base).join(".lastseek")
+        }
+    }
+}
+
 #[derive(Debug, Error)]
 pub enum LastSeekError {
     #[error("online index: {0}")]
