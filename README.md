@@ -166,7 +166,8 @@ lastseek query "durable compaction" --schema brain/Concept  # catalog name
 The index keys rows on a canonical **schema identity hash**, and the readable
 name → identity table comes from the LastDB node's schema catalog
 (`GET /api/schemas` over the Unix socket). Refresh it with
-`lastseek schema-table`; it caches to `~/.lastseek/schema-table.json`.
+`lastseek schema-table`; it caches to `$LASTSEEK_HOME/schema-table.json`, or
+`~/.lastseek/schema-table.json` when `LASTSEEK_HOME` is unset.
 
 A readable name is deliberately **set-valued**: `Card` can be several distinct
 identities on a live catalog, and resolving to one of them would be a quiet
