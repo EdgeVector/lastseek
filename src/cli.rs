@@ -15,12 +15,11 @@
 //!    honored flag from an ignored one.
 //! 2. **Unintended mutations.** `lastseek drain --help` did not print help. The
 //!    flag was discarded and `drain` **ran**, with its default `--max-files
-//!    2000`, against the live inbox — 1,234 batch files applied to the primary
-//!    index and the watermark advanced, exit 0. It happened twice in three
-//!    runs of the scheduled owner job, the second time to a run that had read
-//!    the warning and was deliberately avoiding it, because `--help` does not
-//!    read as a flag you choose to type. It reads as how you find out which
-//!    flags exist.
+//!    2000`, against a live index — exit 0 with a real side effect. It happened
+//!    twice in three runs of the scheduled owner job, the second time to a run
+//!    that had read the warning and was deliberately avoiding it, because
+//!    `--help` does not read as a flag you choose to type. It reads as how you
+//!    find out which flags exist.
 //!
 //! So flag names are now checked as strictly as flag values already were, and
 //! `--help` is answered before any side effect. The shape of the error follows
@@ -118,18 +117,16 @@ flags. See `lastseek index --help`.
   --source-counts PATH  declared live-record counts
   --lastdb-socket PATH  LastDB Unix socket
 
-Reports `freshness_lag_ms` — how far behind the node the applied corpus is,
-derived from the watermark alone. `--queue` adds the inbox backlog, which
-costs a directory listing.
+Reports `applied_through` from the online change-feed checkpoint when the
+store is online, plus `last_drain` and query metrics.
 ",
         value_flags: &[
             "--table",
             "--coverage-floor",
             "--source-counts",
             "--lastdb-socket",
-            "--inbox",
         ],
-        bool_flags: &["--coverage", "--queue"],
+        bool_flags: &["--coverage"],
         positionals: 0,
     },
     VerbSpec {
@@ -144,17 +141,14 @@ Currently an alias for `status`. Same flags.
             "--coverage-floor",
             "--source-counts",
             "--lastdb-socket",
-            "--inbox",
         ],
-        bool_flags: &["--coverage", "--queue"],
+        bool_flags: &["--coverage"],
         positionals: 0,
     },
     VerbSpec {
         verb: "query",
         usage: "\
 lastseek query <text> [--home DIR] [--k N] [--schema S]... [--min-score F] [--caller C]
-
-Use --inbox DIR to select the same LastDB feed as drain. Otherwise the store uses its saved source inbox.
 
 Answers record keys and scores. The index retains no record text, so a
 response never carries a body: point-fetch the record from LastDB by key.
@@ -167,7 +161,7 @@ response never carries a body: point-fetch the record from LastDB by key.
   --caller C     stable operator label for the process that issued the query
   --exact        REFUSED (exit 1): substring matching needs retained text.
 ",
-        value_flags: &["--table", "--k", "--schema", "--min-score", "--caller", "--inbox"],
+        value_flags: &["--table", "--k", "--schema", "--min-score", "--caller"],
         // `--exact` stays a recognised flag so the refusal names the reason
         // instead of the generic unknown-flag message.
         bool_flags: &["--exact"],
@@ -212,22 +206,17 @@ separate --home for each app's index.
     VerbSpec {
         verb: "drain",
         usage: "\
-lastseek drain [--home DIR] [--lastdb-socket PATH] [--inbox DIR] [--max-files N] [--consume]
+lastseek drain [--home DIR] [--lastdb-socket PATH] [--max-files N]
 
-Applies the host's IndexChangeBatch feed. BOUNDED: --max-files defaults to
-2000 and `remaining` reports what the cap left behind, because an unbounded
-drain over a large backlog wrote 549.80 GB in twenty minutes and took the
-machine down on 2026-08-07.
+Follows POST /v1/x/changes on an online index. BOUNDED: --max-files defaults
+to 2000 and `remaining` reports what the cap left behind.
 
-  --consume      DELETE each batch file after applying it.
-
-After an online rebuild, drain follows POST /v1/x/changes and --max-files caps
-the number of change events. The socket is $LASTDB_SOCKET_PATH when LASTDB_APP
-is lastseek or unset. Another app's socket path is not used. A changed list
-id or a gap rebuilds the index. File consumption only applies to inbox stores.
+Requires a prior `lastseek rebuild` or `lastseek index --app`. The socket is
+$LASTDB_SOCKET_PATH when LASTDB_APP is lastseek or unset. Another app's
+socket path is not used. A changed list id or a gap rebuilds the index.
 ",
-        value_flags: &["--table", "--lastdb-socket", "--inbox", "--max-files"],
-        bool_flags: &["--consume"],
+        value_flags: &["--table", "--lastdb-socket", "--max-files"],
+        bool_flags: &[],
         positionals: 0,
     },
     VerbSpec {

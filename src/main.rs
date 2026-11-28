@@ -2,14 +2,12 @@
 //!
 //! Output is JSON on stdout so callers (brain, kanban) parse rather than scrape.
 //! Every command that bounds its work reports what it left behind — a capped run
-//! that stays silent reads as "finished", which is how the predecessor's inbox
-//! backlog grew to 99k unnoticed.
+//! that stays silent reads as "finished".
 
 use lastseek::coverage::{CoverageReport, DEFAULT_COVERAGE_FLOOR};
 use lastseek::embed::Embedder;
 use lastseek::index::{QueryOpts, Searcher};
-use lastseek::ingest::Watermark;
-use lastseek::metrics::{self, LastDrain, QUERY_TIMEOUT_MS};
+use lastseek::metrics::{self, QUERY_TIMEOUT_MS};
 use lastseek::schema::SchemaTable;
 use lastseek::source_counts::SourceCounts;
 use lastseek::store::{PendingOp, Record, VectorStore};
@@ -35,8 +33,8 @@ usage:
   lastseek add [--home DIR]           read Records as JSONL on stdin, embed, append
   lastseek compact [--home DIR]       fold the pending log into the slab
   lastseek rebuild [--home DIR]       rebuild one directory from live LastDB
-  lastseek drain [--home DIR] [--lastdb-socket PATH] [--inbox DIR] [--max-files N] [--consume]
-                                      apply the host's IndexChangeBatch feed
+  lastseek drain [--home DIR] [--lastdb-socket PATH] [--max-files N]
+                                      apply the LastDB change feed
   lastseek doctor [--home DIR]
   lastseek status --coverage           add per-schema coverage (reads the node
                                        catalog over the Unix socket)
@@ -67,14 +65,9 @@ start a first build.
                or ~/.lastseek/source-counts.json)
   --coverage-floor F
                minimum vectors/source ratio for healthy (default: 0.95)
-  --inbox DIR  host batch feed (default: $LASTSEEK_INBOX or
-               $LASTDB_HOME/apps/search/inbox)
 
-`drain` is bounded (--max-files, default 2000) and reports `remaining`, because
-an unbounded drain over a large backlog is what took the machine down on
-2026-08-07. It advances a watermark instead of deleting batch files, so the
-incumbent Search app can keep reading the same inbox until cutover; --consume
-deletes them.
+`drain` follows POST /v1/x/changes on an online index. --max-files (default
+2000) caps change events per call and the reply reports `remaining`.
 
 `--schema` accepts a readable name (Card), a schema identity hash, or a
 catalog name, and is resolved through the node catalog table. A schema name
@@ -398,7 +391,7 @@ fn run() -> Result<(), LastSeekError> {
         .as_ref()
         .and_then(|selected| selected.checkpoint.as_ref());
     if let Some(checkpoint) = checkpoint {
-        if flag_value(&args, "--inbox").is_some() || cmd == "add" {
+        if cmd == "add" {
             return Err(LastSeekError::Online(
                 "the online index uses LastDB as its source".into(),
             ));
@@ -406,8 +399,6 @@ fn run() -> Result<(), LastSeekError> {
         if cmd == "query" {
             checkpoint.require_ready()?;
         }
-    } else {
-        lastseek::search_queue::check_command(&args, &cmd, &dir)?;
     }
 
     match cmd.as_str() {
@@ -571,60 +562,20 @@ fn run() -> Result<(), LastSeekError> {
                             "schemas": [],
                         }),
                     };
-                    // FRESHNESS, from the watermark alone — no node call, no
-                    // directory walk. `remaining` cannot express this: it is
-                    // "files left after this bounded pass", so a tick slow
-                    // enough to absorb its own interval always empties the
-                    // inbox and always reports zero. On 2026-08-17 all 2,132
-                    // logged ticks reported `remaining=0` while `brain ask`
-                    // was served from a corpus 30-59 minutes stale. Any fix to
-                    // ingest throughput is unverifiable without this field, and
-                    // the next regression is equally silent without it.
-                    let mark = Watermark::load(&dir);
-                    let lag = lastseek::ingest::freshness_lag_ms(&mark.applied_through);
                     let query_metrics = metrics::query_summary(&dir);
-                    let queue = if checkpoint.is_none() && args.iter().any(|a| a == "--queue") {
-                        let inbox = lastseek::search_queue::inbox(&args, &dir)?;
-                        Some(lastseek::ingest::queue_stats(
-                            &inbox,
-                            &mark.applied_through,
-                        )?)
-                    } else {
-                        None
-                    };
-                    let needs_rebuild = match checkpoint {
-                        Some(checkpoint) => checkpoint.needs_rebuild(),
-                        None => lastseek::search_queue::required(&lastseek::search_queue::inbox(
-                            &args, &dir,
-                        )?)?,
-                    };
-                    let applied_through = match checkpoint {
-                        Some(checkpoint) => checkpoint.cursor(),
-                        None => mark.applied_through.clone(),
-                    };
+                    let needs_rebuild = checkpoint.map(|c| c.needs_rebuild()).unwrap_or(false);
+                    let applied_through = checkpoint.map(|c| c.cursor());
                     let out = serde_json::json!({
                         "ok": true,
                         "state": if needs_rebuild { "rebuild_required" } else { state },
                         "home": root.to_string_lossy(),
-                        "source": if checkpoint.is_some() { "lastdb-change-feed" } else { "inbox" },
-                        // Absent, never zero, when nothing has been applied or
-                        // the watermark carries no time prefix — "fresh" and
-                        // "unknown" are different answers.
-                        "freshness_lag_ms": lag,
+                        "source": if checkpoint.is_some() { "lastdb-change-feed" } else { "local" },
                         "query_count": query_metrics.query_count,
                         "p95_ms": query_metrics.p95_ms,
                         "timeout_count": query_metrics.timeout_count,
                         "callers": query_metrics.callers,
                         "last_drain": serde_json::to_value(metrics::last_drain(&dir))?,
                         "applied_through": applied_through,
-                        "files_applied": mark.files_applied,
-                        "queue": match queue {
-                            Some(q) => serde_json::to_value(q)?,
-                            None => serde_json::json!({
-                                "available": false,
-                                "reason": if checkpoint.is_some() { "the online index uses the durable feed" } else { "not requested; pass --queue" },
-                            }),
-                        },
                         "needs_rebuild": needs_rebuild,
                         "online_recovery": checkpoint.map(|state| state.recovery_status()),
                         "embedder_id": store.embedder_id(),
@@ -643,7 +594,6 @@ fn run() -> Result<(), LastSeekError> {
                         "interned_schemas": store.interned_schemas().len(),
                         "catalog_unknown_schemas": catalog_unknown.len(),
                         "catalog_unknown_sample": catalog_unknown.iter().take(10).collect::<Vec<_>>(),
-                        "non_searchable_records_skipped": mark.non_searchable_records_skipped,
                         "coverage": coverage_json,
                     });
                     println!("{}", serde_json::to_string_pretty(&out)?);
@@ -731,9 +681,7 @@ fn run() -> Result<(), LastSeekError> {
                     })
                 })
                 .collect();
-            if checkpoint.is_none() {
-                lastseek::search_queue::check_command(&args, &cmd, &dir)?;
-            } else {
+            if checkpoint.is_some() {
                 lastseek::online::ensure_current(&dir)?;
             }
             println!(
@@ -804,123 +752,10 @@ fn run() -> Result<(), LastSeekError> {
                 println!("{}", serde_json::to_string_pretty(&result)?);
                 return Ok(());
             }
-            let inbox = lastseek::search_queue::inbox(&args, &dir)?;
-            let consume = args.iter().any(|a| a == "--consume");
-            let mut mark = Watermark::load(&dir);
-            let (files, remaining) =
-                lastseek::ingest::pending_batches(&inbox, &mark.applied_through, max)?;
-
-            let mut store = VectorStore::open(&dir)?;
-            let mut emb = embedder_for(store.embedder_id())?;
-            store.bind_embedder(emb.as_ref())?;
-
-            let mut applied_records = 0usize;
-            let mut applied_tombstones = 0usize;
-            let mut catalog_unknown_batches = 0usize;
-            let mut non_searchable_records_skipped = 0usize;
-            let mut unreadable: Vec<String> = Vec::new();
-
-            for path in &files {
-                lastseek::search_queue::ensure_current(&inbox)?;
-                let name = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().to_string())
-                    .unwrap_or_default();
-                let bytes = match std::fs::read(path) {
-                    Ok(b) => b,
-                    // A file that raced away between listing and reading is
-                    // normal while the incumbent is also draining. A file that
-                    // will not parse is reported, and the watermark still
-                    // advances past it: a single malformed batch must not wedge
-                    // the feed forever, which is how the predecessor's backlog
-                    // became unrecoverable.
-                    Err(e) => {
-                        unreadable.push(format!("{name}: {e}"));
-                        mark.applied_through = name;
-                        continue;
-                    }
-                };
-                let batch: lastseek::ingest::Batch = match serde_json::from_slice(&bytes) {
-                    Ok(b) => b,
-                    Err(e) => {
-                        unreadable.push(format!("{name}: {e}"));
-                        mark.applied_through = name;
-                        continue;
-                    }
-                };
-                let out = batch.records(&table);
-                if out.skipped.is_some() {
-                    catalog_unknown_batches += 1;
-                }
-                non_searchable_records_skipped += out.non_searchable_records_skipped;
-                if !out.records.is_empty() {
-                    let texts: Vec<String> = out.records.iter().map(|r| r.text.clone()).collect();
-                    let vectors = emb.embed(&texts)?;
-                    let ops: Vec<PendingOp> = out
-                        .records
-                        .into_iter()
-                        .zip(vectors)
-                        .map(|(record, v)| PendingOp {
-                            record,
-                            vector: Some(v),
-                        })
-                        .collect();
-                    applied_records += ops.len();
-                    store.append(&ops)?;
-                }
-                if !out.tombstones.is_empty() {
-                    let ops: Vec<PendingOp> = out
-                        .tombstones
-                        .into_iter()
-                        .map(|record| PendingOp {
-                            record,
-                            vector: None,
-                        })
-                        .collect();
-                    applied_tombstones += ops.len();
-                    store.append(&ops)?;
-                }
-                mark.applied_through = name;
-                mark.files_applied += 1;
-                mark.non_searchable_records_skipped += out.non_searchable_records_skipped as u64;
-                if consume {
-                    // Best-effort: the incumbent may already have taken it.
-                    let _ = std::fs::remove_file(path);
-                }
-            }
-            lastseek::search_queue::ensure_current(&inbox)?;
-            mark.save(&dir)?;
-            metrics::save_last_drain(
-                &dir,
-                &LastDrain {
-                    files: files.len() as u64,
-                    records: applied_records as u64,
-                    tombstones: applied_tombstones as u64,
-                    compacted: false,
-                },
-            )?;
-
-            println!(
-                "{}",
-                serde_json::to_string_pretty(&serde_json::json!({
-                    "ok": true,
-                    "inbox": inbox.to_string_lossy(),
-                    "files": files.len(),
-                    // What the cap left behind. A bounded run that reports
-                    // nothing reads as "inbox empty", which is the specific
-                    // way a 99k-file backlog stayed invisible.
-                    "remaining": remaining,
-                    "records": applied_records,
-                    "tombstones": applied_tombstones,
-                    "catalog_unknown_batches": catalog_unknown_batches,
-                    "non_searchable_records_skipped": non_searchable_records_skipped,
-                    "non_searchable_records_skipped_total":
-                        mark.non_searchable_records_skipped,
-                    "unreadable": unreadable,
-                    "applied_through": mark.applied_through,
-                    "pending_ops": store.pending_ops(),
-                }))?
-            );
+            return Err(LastSeekError::Online(
+                "drain requires an online index; run `lastseek rebuild` or `lastseek index --app` first"
+                    .into(),
+            ));
         }
         "compact" => {
             let mut store = VectorStore::open(&dir)?;

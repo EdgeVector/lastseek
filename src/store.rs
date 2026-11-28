@@ -131,19 +131,10 @@ fn gen_dir_name(generation: u64) -> String {
 ///
 /// `schema_identity` holds a **canonical schema identity key** — the
 /// `identity_hash` the LastDB node catalog publishes for the schema, resolved
-/// from the catalog `name` a host batch carries (see `crate::schema`). It is
-/// never a readable descriptive name.
-///
-/// This used to be an unstated `schema_name: String`, and that omission was the
-/// whole of two live defects: the predecessor's host wrote the registry `name`
-/// while its coverage metric counted under `identity_hash`, so coverage read
-/// 2.7% over a working index; and `--schema Card` matched nothing because
-/// nothing on the write path had ever written a descriptive name. The field
-/// deserializes from `schema_name` too, so batches and JSONL written against
-/// the old shape still load.
+/// from the catalog `name` (see `crate::schema`). It is never a readable
+/// descriptive name.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Record {
-    #[serde(alias = "schema_name")]
     pub schema_identity: String,
     pub key_hash: Option<String>,
     pub key_range: Option<String>,
@@ -158,8 +149,8 @@ pub struct Record {
     /// (keys + vectors), not a second record store
     /// (`preference-search-is-disposable-vector-projection`); a caller that
     /// wants the body point-fetches the record it is entitled to from LastDB,
-    /// which is encrypted at rest and socket-gated. `default` keeps old logs
-    /// and generations that still carry `text` loadable.
+    /// which is encrypted at rest and socket-gated. `default` is required
+    /// because writes omit the field.
     #[serde(default, skip_serializing)]
     pub text: String,
     pub mutation_id: Option<String>,
@@ -381,8 +372,8 @@ fn tighten_private(path: &Path, mode: u32) -> Result<(), LastSeekError> {
 
 /// Atomic owner-only write: tmp file created at `0600`, fsynced, renamed
 /// over `path`. `std::fs::write` would create the file at the umask. Shared
-/// with the sidecars other modules keep under the store root (the drain
-/// watermark) so every file there goes through one writer.
+/// with the sidecars other modules keep under the store root so every file
+/// there goes through one writer.
 /// Create `path` and any missing parent as an owner-only directory.
 pub fn ensure_private_dir(path: &Path) -> Result<(), LastSeekError> {
     create_private_dir_all(path)
