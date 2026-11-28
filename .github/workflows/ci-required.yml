@@ -2,7 +2,9 @@
 # `check` runs .lastgit/ci.sh: fmt, clippy and a build with default features
 # (no `neural`: no ONNX Runtime download, no model weights in CI). `ci-required`
 # is the one required check. `publish` runs only on a push to main, after
-# ci-required, and builds the feature-complete darwin-arm64 binary on a macOS runner.
+# ci-required, and builds the feature-complete darwin-arm64 binary on a macOS
+# runner. `registry-list` then republishes this commit onto PROD next so the
+# signed listing carries the manifest's access schemas.
 name: ci-required
 
 on:
@@ -56,3 +58,50 @@ jobs:
       # weights), then the release script's own smoke checks (--help, --version).
       build-command: "bash .lastgit/artifact-release.sh"
       config: .last-stack/package.json
+
+  # Package upload alone does not update the signed PROD next listing. After the
+  # darwin-arm64 artifact is retained, republish this commit with its access
+  # declaration (eleven brain/* schemas) so installs place schemas from the
+  # manifest. Uses the first-party ExeMem API key and the developer signing key
+  # whose public key matches the listing's publisher_key (registry_ci_owner_key).
+  registry-list:
+    name: publish PROD next listing
+    needs: [publish]
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m pip install --quiet cryptography==46.0.3
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.10"
+      - name: Start LastDB nightly on a fresh home
+        id: lastdb
+        uses: EdgeVector/.github/lastdb-node@9e14e0a569c77c7e7229ff9b6e00664c597ccabe
+      - name: Put lastdb on PATH
+        run: echo "${{ steps.lastdb.outputs.bin }}" >> "$GITHUB_PATH"
+      - name: Publish lastseek onto PROD next
+        env:
+          LASTDB_HOME: ${{ steps.lastdb.outputs.home }}
+          # Prefer the documented CI name; accept the older org secret alias.
+          EXEMEM_DEV_API_KEY: ${{ secrets.EXEMEM_DEV_API_KEY }}
+          LASTDB_API_KEY: ${{ secrets.LASTDB_API_KEY }}
+          LASTDB_DEVELOPER_KEY_BASE64: ${{ secrets.LASTDB_DEVELOPER_KEY_BASE64 }}
+        run: bash scripts/registry-list-publish.sh
+      - name: Schema pre-check of the PROD next listing
+        run: python3 scripts/registry-schema-precheck.py --expect-sha "${{ github.sha }}"
+      - name: Keep the node log when the job fails
+        if: ${{ failure() && steps.lastdb.outputs.log != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: registry-list-lastdb-log-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ steps.lastdb.outputs.log }}
+          retention-days: 7
