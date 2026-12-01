@@ -47,7 +47,7 @@ jobs:
         run: cargo build --locked --release --features neural
       - name: Start the latest LastDB nightly on a fresh home
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@9334adf9a830b22707e10d577530071293639ee8
+        uses: EdgeVector/.github/lastdb-node@52abc7a93c834d25217ee1b36479fa9a74ec280b
       - name: Index, search and status through the real commands
         run: |
           python3 scripts/ci-lastdb-node.py \
