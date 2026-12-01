@@ -15,10 +15,10 @@ b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3  special_tokens
 
 mkdir -p "$dir"
 cd "$dir"
-if ! sha256sum --check --status <<< "${sums:1}" 2> /dev/null; then
+if ! shasum -a 256 --check --status <<< "${sums:1}" 2> /dev/null; then
   curl --fail --location --silent --show-error --retry 3 "$base/onnx/model.onnx" -o model.onnx
   for file in tokenizer.json config.json special_tokens_map.json tokenizer_config.json; do
     curl --fail --location --silent --show-error --retry 3 "$base/$file" -o "$file"
   done
 fi
-sha256sum --check <<< "${sums:1}"
+shasum -a 256 --check <<< "${sums:1}"
