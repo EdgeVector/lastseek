@@ -20,7 +20,8 @@ concurrency:
 jobs:
   node:
     name: index, search and status on a fresh node
-    runs-on: ubuntu-24.04
+    # LastDB releases only the Apple silicon nightly (EdgeVector/lastdb #1985).
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -46,7 +47,7 @@ jobs:
         run: cargo build --locked --release --features neural
       - name: Start the latest LastDB nightly on a fresh home
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@9e14e0a569c77c7e7229ff9b6e00664c597ccabe
+        uses: EdgeVector/.github/lastdb-node@9334adf9a830b22707e10d577530071293639ee8
       - name: Index, search and status through the real commands
         run: |
           python3 scripts/ci-lastdb-node.py \
