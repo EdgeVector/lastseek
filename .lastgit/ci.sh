@@ -20,6 +20,24 @@ grep -q "not CloudSync product data" README.md
 # LastSeek must not vendor LastDB's storage layer — it is a separate plane.
 test ! -d vendor/laststore
 
+# The brain/* schema entries are brain's own definitions (lastdb-app.json of
+# EdgeVector/brain). They name no alternate key and carry brain's marked fields,
+# so a lastseek install never posts the old named keys back. The version must
+# match Cargo.toml.
+jq -e --arg version "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)" '
+  def newest: {"alternate_key": {"order_by": [{"field": "knowledge_record_updated_at", "order": "largest_first"}]}};
+  def recent: {"knowledge_record_updated_at": {"sorted": "largest_first"}, "knowledge_record_status": newest};
+  .app_id == "lastseek" and .version == $version
+  and (.schemas | all(.record_keys.alternates == {}))
+  and ((.schemas | map(.name) | sort) == (.access.read | sort))
+  and (.schemas | map(select(.name != "brain/BrainAttachmentIndex" and .name != "brain/Task") | .field_keys == recent) | all)
+  and (.schemas[] | select(.name == "brain/Task") | .field_keys == (recent + {"parent_design_slug": newest}))
+  and (.schemas[] | select(.name == "brain/BrainAttachmentIndex") | has("field_keys") | not)
+' lastdb-app.json >/dev/null || {
+  echo "lastdb-app.json: wrong version, a named alternate key, or brain marked fields that differ from brain's definitions" >&2
+  exit 1
+}
+
 bash -n .lastgit/ci.sh
 bash -n .lastgit/artifact-release.sh
 
