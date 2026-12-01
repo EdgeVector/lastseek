@@ -4,10 +4,12 @@
 # is the one required check. `publish` runs only on a push to main, after
 # ci-required, and builds the feature-complete darwin-arm64 binary on a macOS
 # runner. Package upload does not update the signed PROD next listing: the
-# owner publishes it from a local checkout with the person publishing key,
-# which stays in LastSecrets and is never copied to GitHub
-# (decision-2026-11-03-ci-app-compatibility-publisher). Check the result with
-# scripts/registry-schema-precheck.py --expect-sha <sha>.
+# owner publishes it from a clean local checkout with plain
+# `lastdb app publish --manifest lastdb-app.json --channel next --env prod` on
+# the primary home. The node's own key signs and its paid ExeMem account owns
+# the listing; there is no key file and nothing is copied to GitHub
+# (decision-2026-12-01-apps-publish-with-the-node-key-and-its-account-dev-and-prod-alike).
+# Check the result with scripts/registry-schema-precheck.py --expect-sha <sha>.
 name: ci-required
 
 on:
