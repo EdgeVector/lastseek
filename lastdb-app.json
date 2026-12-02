@@ -1265,8 +1265,7 @@
         "command": "lastseek"
       }
     ],
-    "post_install": [],
-    "requires": []
+    "post_install": []
   },
   "dependencies": [],
   "audience": "public"
