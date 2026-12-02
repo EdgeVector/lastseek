@@ -20,7 +20,7 @@ serde_json = "1"
 thiserror = "2"
 fs2 = "0.4"
 # The one LastDB client: socket discovery, retries, typed errors.
-lastdb_app_client = { git = "https://github.com/EdgeVector/lastdb", rev = "50b54ac99d1ff219306491308cd54326c41d709f" }
+lastdb_app_client = "=0.26.0"
 # Neural embedding is opt-in (see `neural` feature below) so a default build
 # links no inference runtime and downloads no model weights. Vendored at
 # vendor/fastembed-4.9.0-no-image so the pinned `ort`
