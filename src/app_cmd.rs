@@ -358,14 +358,14 @@ fn build_foreground(app: &str, dir: &Path, schemas: &[String]) -> Result<(), Las
 
 fn run_rebuild(dir: &Path, schemas: &[String]) -> Result<(), LastSeekError> {
     let table = super::load_schema_table(&[]);
-    let socket = std::path::absolute(super::lastdb_socket(&[])?)?;
+    let client = lastseek::connect(None)?;
     let mut embedder = super::embedder_for("fastembed/bge-small-en-v1.5")?;
     if embedder.id() != "fastembed/bge-small-en-v1.5" {
         return Err(LastSeekError::Online(
             "rebuild requires the BGE embedder".into(),
         ));
     }
-    online::rebuild_app(dir, &socket, schemas, &table, embedder.as_mut())?;
+    online::rebuild_app(dir, &client, schemas, &table, embedder.as_mut())?;
     Ok(())
 }
 
@@ -381,15 +381,16 @@ fn catch_up(
         return Ok((true, fallback));
     };
     let table = super::load_schema_table(&[]);
-    let socket = std::path::absolute(super::lastdb_socket(&[])?)?;
-    let drained = online::drain(
-        &published.dir,
-        published.checkpoint.clone(),
-        &socket,
-        &table,
-        embedder,
-        max_changes,
-    );
+    let drained = lastseek::connect(None).and_then(|client| {
+        online::drain(
+            &published.dir,
+            published.checkpoint.clone(),
+            &client,
+            &table,
+            embedder,
+            max_changes,
+        )
+    });
     drop(_guard);
     match drained {
         Ok(value) => {
@@ -458,11 +459,7 @@ fn feed_needs_rebuild(error: &LastSeekError) -> bool {
 }
 
 fn lastdb_unreachable(error: &LastSeekError) -> bool {
-    match error {
-        LastSeekError::Io(_) => true,
-        LastSeekError::Online(message) => message.contains("request failed"),
-        _ => false,
-    }
+    matches!(error, LastSeekError::Io(_) | LastSeekError::Unreachable(_))
 }
 
 fn cursor_of(slot: &Path, fallback: &str) -> String {
