@@ -510,7 +510,8 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 [[package]]
 name = "lastdb_app_client"
 version = "0.26.0"
-source = "git+https://github.com/EdgeVector/lastdb?rev=50b54ac99d1ff219306491308cd54326c41d709f#50b54ac99d1ff219306491308cd54326c41d709f"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "88003aad7e58d19be2a35575ff68d64a97664d7089c6386bc4996441acf7a77d"
 dependencies = [
  "serde",
  "serde_json",
