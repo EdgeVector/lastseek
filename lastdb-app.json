@@ -1268,5 +1268,6 @@
     "post_install": [],
     "requires": []
   },
+  "dependencies": [],
   "audience": "public"
 }
