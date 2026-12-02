@@ -13,7 +13,14 @@ pub mod embed;
 pub mod index;
 pub mod ingest;
 mod live_source;
-pub use live_source::{app_header, honor_lastdb_socket_path, retain_own_launcher_env};
+pub use live_source::{connect, retain_own_launcher_env};
+
+/// The node schema catalog as `{"schemas": [...]}` JSON, and its source.
+pub fn live_catalog(
+    client: &lastdb_app_client::Client,
+) -> Result<(Vec<u8>, String), LastSeekError> {
+    live_source::catalog(client)
+}
 pub mod metrics;
 pub mod online;
 pub mod schema;
@@ -50,6 +57,9 @@ pub fn lastseek_home_dir() -> PathBuf {
 pub enum LastSeekError {
     #[error("online index: {0}")]
     Online(String),
+    /// LastDB did not answer: no socket, a broken connection or a server error.
+    #[error("online index: {0}")]
+    Unreachable(String),
     #[error("the LastDB change feed has a gap; the online drain can rebuild the index")]
     OnlineFeedGap,
     #[error(

@@ -143,7 +143,7 @@ lastseek query "durable compaction" --schema brain/Concept  # catalog name
 
 The index keys rows on a canonical **schema identity hash**, and the readable
 name → identity table comes from the LastDB node's schema catalog
-(`GET /api/schemas` over the Unix socket). Refresh it with
+(the `schemas` action of the app API, through `lastdb_app_client`). Refresh it with
 `lastseek schema-table`; it caches to `$LASTSEEK_HOME/schema-table.json`, or
 `~/.lastseek/schema-table.json` when `LASTSEEK_HOME` is unset.
 
@@ -297,7 +297,7 @@ every app forever, which of its fields are prose.
 `lastseek status` compares vectors held with source records available for each
 schema and reports `state: healthy|degraded`. The default healthy floor is 95%;
 override it with `--coverage-floor` only when an operator deliberately wants a
-different policy. The schema list comes from `GET /api/schemas` over the
+different policy. The schema list comes from the `schemas` action of the app API over the
 LastDB Unix socket. This is the status half of LastSeek's existing LastDB
 relationship (records and changes), not a third outside dependency.
 

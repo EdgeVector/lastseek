@@ -1,4 +1,4 @@
-//! Read LastDB through the app API.
+//! Read LastDB through the app API, with the `lastdb_app_client` crate.
 //!
 //! The live feed is `POST /v1/x/changes`. Current records are `POST /v1/read`.
 //! A rebuild lists a schema's keys with a `keys_only` read that names no key,
@@ -7,13 +7,14 @@
 
 use crate::ingest::KeyValue;
 use crate::LastSeekError;
-use serde::de::DeserializeOwned;
+use lastdb_app_client::{
+    fail_on_busy, retry_busy, Changes, Client, Error as ClientError, Read, Retry,
+};
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Write;
-use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Command;
+use std::time::Duration;
 
 pub(crate) const KEY_PAGE: usize = 32;
 pub(crate) const READ_BATCH: usize = 64;
@@ -23,7 +24,7 @@ pub(crate) fn invalid(message: impl Into<String>) -> LastSeekError {
     LastSeekError::Online(message.into())
 }
 
-pub(crate) struct Source<'a>(pub &'a Path);
+pub(crate) struct Source<'a>(pub &'a Client);
 
 /// Identity of one changes list. A different `id` means a restore replaced
 /// the database and any saved position is void. This replaces the owner
@@ -51,27 +52,18 @@ impl Key {
         self
     }
 
-    fn json(&self) -> Value {
+    fn wire(&self) -> lastdb_app_client::Key {
         match &self.range {
-            Some(range) => json!({"hash": self.hash, "range": range}),
-            None => json!({"hash": self.hash}),
+            Some(range) => lastdb_app_client::Key::hash_range(&self.hash, range),
+            None => lastdb_app_client::Key::hash(&self.hash),
         }
     }
 }
 
-#[derive(Deserialize)]
+/// One page of a schema's primary keys.
 pub(crate) struct Keys {
-    #[serde(default)]
     pub keys: Vec<Key>,
-    #[serde(default)]
     pub next_cursor: Option<String>,
-    #[serde(default)]
-    error: Option<ReadError>,
-}
-
-#[derive(Deserialize)]
-struct ReadError {
-    code: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -114,7 +106,7 @@ enum AppEnv {
     /// the owner socket, and sends no app id.
     Unset,
     /// The launcher started LastSeek.
-    Own(String),
+    Own,
     /// Another app started LastSeek and left its own id in the environment.
     Foreign,
 }
@@ -137,25 +129,9 @@ fn classify_app_env() -> Result<AppEnv, LastSeekError> {
         Ok(value) if !valid_app_id(&value) => Err(invalid(
             "LASTDB_APP must be 1 to 40 characters of lowercase letters, digits, and '-'",
         )),
-        Ok(value) if value == APP_ID => Ok(AppEnv::Own(value)),
+        Ok(value) if value == APP_ID => Ok(AppEnv::Own),
         Ok(_) => Ok(AppEnv::Foreign),
     }
-}
-
-/// `X-LastDB-App` when the launcher set `LASTDB_APP` to this app's id.
-///
-/// Unset or empty sends no header. Another app's id is not sent.
-pub fn app_header() -> Result<Option<String>, LastSeekError> {
-    match classify_app_env()? {
-        AppEnv::Own(id) => Ok(Some(format!("X-LastDB-App: {id}"))),
-        AppEnv::Unset | AppEnv::Foreign => Ok(None),
-    }
-}
-
-/// `LASTDB_SOCKET_PATH` belongs to this process when the launcher set it
-/// for LastSeek, or when no app id is set. Another app's path does not.
-pub fn honor_lastdb_socket_path() -> Result<bool, LastSeekError> {
-    Ok(!matches!(classify_app_env()?, AppEnv::Foreign))
 }
 
 /// The detached build is this same binary, so it keeps LastSeek's app id
@@ -169,118 +145,102 @@ pub fn retain_own_launcher_env(command: &mut Command) -> Result<(), LastSeekErro
     Ok(())
 }
 
-fn encode_query_value(value: &str) -> String {
-    const HEX: &[u8; 16] = b"0123456789ABCDEF";
-    let mut encoded = String::new();
-    for byte in value.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            encoded.push(char::from(byte));
-        } else {
-            encoded.push('%');
-            encoded.push(char::from(HEX[(byte >> 4) as usize]));
-            encoded.push(char::from(HEX[(byte & 15) as usize]));
-        }
+/// The client for this process.
+///
+/// `--lastdb-socket PATH` names a socket. Otherwise the crate finds it
+/// (`LASTDB_SOCKET_PATH`, then the node home). Another app's `LASTDB_APP` and
+/// `LASTDB_SOCKET_PATH` are not LastSeek's: they are removed from this
+/// process first, so the client sends no foreign app id and uses no foreign
+/// socket. The caller's `LASTDB_APP` equal to `lastseek`, or unset, stays.
+pub fn connect(socket: Option<&str>) -> Result<Client, LastSeekError> {
+    if matches!(classify_app_env()?, AppEnv::Foreign) {
+        std::env::remove_var("LASTDB_APP");
+        std::env::remove_var("LASTDB_SOCKET_PATH");
     }
-    encoded
+    let client = match socket {
+        Some(path) => Client::at(std::path::Path::new(path), "lastseek"),
+        None => Client::connect("lastseek").map_err(lastdb)?,
+    };
+    Ok(client.with_timeout(Duration::from_secs(30)))
+}
+
+/// A LastDB failure as LastSeek's error. A socket that is missing, a broken
+/// connection and a node that refuses with a server error are the node being
+/// unreachable: a search keeps its saved position then.
+pub(crate) fn lastdb(error: ClientError) -> LastSeekError {
+    let unreachable = match &error {
+        ClientError::NoSocket(_) | ClientError::Transport(_) => true,
+        other => other.api().is_some_and(|api| api.status >= 500),
+    };
+    if unreachable {
+        LastSeekError::Unreachable(format!("LastDB request failed: {error}"))
+    } else {
+        invalid(format!("LastDB request failed: {error}"))
+    }
+}
+
+/// The node's schema catalog as the JSON `{"schemas": [...]}` that
+/// `SchemaTable::from_catalog_json` reads, and where it came from.
+pub(crate) fn catalog(client: &Client) -> Result<(Vec<u8>, String), LastSeekError> {
+    let schemas = retry_busy(Retry::default(), || client.list_schemas()).map_err(lastdb)?;
+    let entries: Vec<&Value> = schemas.iter().map(|schema| &schema.entry).collect();
+    let bytes = serde_json::to_vec(&serde_json::json!({ "schemas": entries }))?;
+    Ok((
+        bytes,
+        format!("unix://{}:schemas", client.socket().display()),
+    ))
 }
 
 impl Source<'_> {
-    fn request<T: DeserializeOwned>(
-        &self,
-        route: &str,
-        query: &[(&str, &str)],
-        body: Option<Value>,
-    ) -> Result<T, LastSeekError> {
-        let mut url = format!("http://localhost{route}");
-        for (index, (name, value)) in query.iter().enumerate() {
-            url.push(if index == 0 { '?' } else { '&' });
-            url.push_str(name);
-            url.push('=');
-            // A physical-key cursor can contain NUL. Encode it before it
-            // reaches an OS argument and pass the opaque bytes back unchanged.
-            url.push_str(&encode_query_value(value));
-        }
-        let mut command = Command::new("curl");
-        command
-            .args(["--disable", "--silent", "--show-error", "--max-time", "30"])
-            .args(["-H", "X-LastDB-Client: lastseek"])
-            .args(["-w", "\n%{http_code}"])
-            .arg("--unix-socket")
-            .arg(self.0)
-            .arg(url);
-        if let Some(header) = app_header()? {
-            command.args(["-H", &header]);
-        }
-        let mut body_bytes = None;
-        if let Some(body) = body {
-            body_bytes = Some(serde_json::to_vec(&body)?);
-            command
-                .args([
-                    "-H",
-                    "Content-Type: application/json",
-                    "--data-binary",
-                    "@-",
-                ])
-                .stdin(Stdio::piped());
-        }
-        let mut child = command
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()?;
-        let written = match body_bytes {
-            Some(bytes) => child
-                .stdin
-                .take()
-                .expect("piped curl input")
-                .write_all(&bytes),
-            None => Ok(()),
-        };
-        let out = child.wait_with_output()?;
-        written?;
-        if !out.status.success() {
-            return Err(invalid(format!(
-                "LastDB {route} request failed ({})",
-                out.status
-            )));
-        }
-        let (payload, status) = split_http_status(&out.stdout)?;
-        if status != 200 {
-            return Err(route_failure(route, status));
-        }
-        // Parser errors can include input values. Keep record values out of errors.
-        serde_json::from_slice(payload)
-            .map_err(|_| invalid(format!("LastDB {route} returned an invalid response")))
+    fn read(&self, reads: &[Read]) -> Result<Vec<lastdb_app_client::Answer>, LastSeekError> {
+        retry_busy(Retry::default(), || fail_on_busy(self.0.read(reads)?)).map_err(lastdb)
     }
 
     /// One page of a schema's primary keys. The last page has no cursor.
     pub(crate) fn keys(&self, schema: &str, cursor: Option<&str>) -> Result<Keys, LastSeekError> {
-        #[derive(Deserialize)]
-        struct Envelope {
-            results: Vec<Keys>,
-        }
-        let mut read = json!({"schema": schema, "keys_only": true, "limit": KEY_PAGE});
+        let mut read = Read::key_list(schema).limit(KEY_PAGE as u32);
         if let Some(cursor) = cursor {
-            read["cursor"] = json!(cursor);
+            read = read.cursor(cursor);
         }
-        let response: Envelope = self.request("/v1/read", &[], Some(json!({"reads": [read]})))?;
-        let mut pages = response.results.into_iter();
-        let (Some(mut page), None) = (pages.next(), pages.next()) else {
+        let mut answers = self.read(&[read])?.into_iter();
+        let (Some(answer), None) = (answers.next(), answers.next()) else {
             return Err(invalid("LastDB returned a key list of the wrong length"));
         };
-        if let Some(error) = &page.error {
-            return Err(invalid(format!(
-                "LastDB refused a key list of {schema} ({})",
-                error.code
-            )));
+        let page = match answer.into_keys() {
+            Ok(page) => page,
+            Err(error) => {
+                return Err(match error.api() {
+                    Some(api) => invalid(format!(
+                        "LastDB refused a key list of {schema} ({})",
+                        api.code
+                    )),
+                    None => lastdb(error),
+                })
+            }
+        };
+        let mut keys = Vec::with_capacity(page.keys.len());
+        for key in page.keys {
+            let hash = key.hash.unwrap_or_default();
+            if hash.is_empty() {
+                return Err(invalid("LastDB returned an invalid primary key page"));
+            }
+            keys.push(
+                Key {
+                    hash,
+                    range: key.range,
+                }
+                .normalized(),
+            );
         }
-        if page.keys.len() > KEY_PAGE
-            || page.keys.iter().any(|key| key.hash.is_empty())
+        if keys.len() > KEY_PAGE
             || (page.next_cursor.is_some() && page.next_cursor.as_deref() == cursor)
         {
             return Err(invalid("LastDB returned an invalid primary key page"));
         }
-        page.keys = page.keys.into_iter().map(Key::normalized).collect();
-        Ok(page)
+        Ok(Keys {
+            keys,
+            next_cursor: page.next_cursor,
+        })
     }
 
     pub(crate) fn records(
@@ -288,65 +248,60 @@ impl Source<'_> {
         schema: &str,
         keys: &[Key],
     ) -> Result<BTreeMap<Key, BTreeMap<String, Value>>, LastSeekError> {
-        #[derive(Deserialize)]
-        struct Envelope {
-            results: Vec<ReadResult>,
-        }
-        #[derive(Deserialize)]
-        struct ReadResult {
-            #[serde(default)]
-            records: Vec<ReadRecord>,
-            #[serde(default)]
-            error: Option<ReadError>,
-        }
-        #[derive(Deserialize)]
-        struct ReadRecord {
-            key: Key,
-            record: BTreeMap<String, Value>,
-        }
         if keys.is_empty() {
             return Ok(BTreeMap::new());
         }
         if keys.len() > READ_BATCH {
             return Err(invalid("a record read exceeds 64 keys"));
         }
-        let reads: Vec<Value> = keys
+        let reads: Vec<Read> = keys
             .iter()
-            .map(|key| json!({"schema": schema, "key": key.json()}))
+            .map(|key| Read::key(schema, key.wire()))
             .collect();
-        let response: Envelope = self.request("/v1/read", &[], Some(json!({"reads": reads})))?;
-        if response.results.len() != keys.len() {
+        let answers = self.read(&reads)?;
+        if answers.len() != keys.len() {
             return Err(invalid(
                 "LastDB returned a record batch of the wrong length",
             ));
         }
         let mut records = BTreeMap::new();
-        for (key, result) in keys.iter().zip(response.results) {
-            if let Some(error) = result.error {
-                return Err(invalid(format!(
-                    "LastDB refused a record read ({})",
-                    error.code
-                )));
-            }
-            if result.records.is_empty() {
+        for (key, answer) in keys.iter().zip(answers) {
+            let page = match answer.into_records() {
+                Ok(page) => page,
+                Err(error) => {
+                    return Err(match error.api() {
+                        Some(api) => {
+                            invalid(format!("LastDB refused a record read ({})", api.code))
+                        }
+                        None => lastdb(error),
+                    })
+                }
+            };
+            if page.records.is_empty() {
                 continue;
             }
-            if result.records.len() != 1 {
+            if page.records.len() != 1 {
                 return Err(invalid("LastDB returned more than one record for a key"));
             }
-            let row = result.records.into_iter().next().expect("one record");
-            let found = row.key.normalized();
+            let row = page.records.into_iter().next().expect("one record");
+            let found = Key {
+                hash: row.key.hash.unwrap_or_default(),
+                range: row.key.range,
+            }
+            .normalized();
+            let fields: BTreeMap<String, Value> = serde_json::from_value(row.record)
+                .map_err(|_| invalid("LastDB returned a record that is not an object"))?;
             if &found != key || records.contains_key(&found) {
                 return Err(invalid(
                     "LastDB returned an unexpected or repeated primary key",
                 ));
             }
-            records.insert(found, row.record);
+            records.insert(found, fields);
         }
         Ok(records)
     }
 
-    /// One page of `POST /v1/x/changes`. `gap` stays on the page so the caller
+    /// One page of the changes list. `gap` stays on the page so the caller
     /// can tell a replaced list (`id`) from a trimmed window.
     pub(crate) fn changes(
         &self,
@@ -357,11 +312,31 @@ impl Source<'_> {
         if schemas.is_empty() {
             return Err(invalid("a changes read needs the schemas LastSeek indexes"));
         }
-        let page: FeedPage = self.request(
-            "/v1/x/changes",
-            &[],
-            Some(json!({"after": after, "limit": limit, "schemas": schemas})),
-        )?;
+        let names: Vec<&str> = schemas.iter().map(String::as_str).collect();
+        let request = Changes::default()
+            .after(after)
+            .limit(u32::try_from(limit).unwrap_or(u32::MAX))
+            .schemas(&names);
+        let reply = retry_busy(Retry::default(), || self.0.changes(&request)).map_err(lastdb)?;
+        let page = FeedPage {
+            id: reply.id,
+            head: reply.head,
+            through: reply.through,
+            gap: reply.gap,
+            changes: reply
+                .changes
+                .into_iter()
+                .map(|change| Change {
+                    seq: change.seq,
+                    schema: change.schema,
+                    key: KeyValue {
+                        hash: change.key.hash,
+                        range: change.key.range,
+                    },
+                    deleted: change.deleted,
+                })
+                .collect(),
+        };
         if page.id.is_empty() {
             return Err(invalid("LastDB returned a changes list with no id"));
         }
@@ -402,22 +377,6 @@ impl Source<'_> {
     pub(crate) fn changes_head(&self, schemas: &[String]) -> Result<FeedPage, LastSeekError> {
         self.changes(0, 0, schemas)
     }
-}
-
-fn split_http_status(stdout: &[u8]) -> Result<(&[u8], u16), LastSeekError> {
-    let Some(split) = stdout.iter().rposition(|byte| *byte == b'\n') else {
-        return Err(invalid("LastDB returned a response without a status"));
-    };
-    let code = std::str::from_utf8(&stdout[split + 1..])
-        .ok()
-        .filter(|code| code.len() == 3 && code.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|code| code.parse().ok())
-        .ok_or_else(|| invalid("LastDB returned a response without a status"))?;
-    Ok((&stdout[..split], code))
-}
-
-fn route_failure(route: &str, status: u16) -> LastSeekError {
-    invalid(format!("LastDB {route} request failed (HTTP {status})"))
 }
 
 /// Coalesce the latest keys. Each key is read from LastDB after the page arrived.

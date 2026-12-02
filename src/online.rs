@@ -14,6 +14,7 @@ use crate::store::{
     VectorStore,
 };
 use crate::LastSeekError;
+use lastdb_app_client::Client;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
@@ -431,7 +432,7 @@ enum PreviousScope<'a> {
 
 pub fn rebuild(
     root: &Path,
-    socket: &Path,
+    client: &Client,
     names: &[String],
     table: &SchemaTable,
     embedder: &mut dyn Embedder,
@@ -443,7 +444,7 @@ pub fn rebuild(
         .unwrap_or_default();
     rebuild_locked(
         root,
-        socket,
+        client,
         names,
         table,
         embedder,
@@ -460,7 +461,7 @@ pub fn rebuild(
 /// is that app naming the whole set.
 pub fn rebuild_app(
     root: &Path,
-    socket: &Path,
+    client: &Client,
     names: &[String],
     table: &SchemaTable,
     embedder: &mut dyn Embedder,
@@ -472,7 +473,7 @@ pub fn rebuild_app(
         .unwrap_or_default();
     rebuild_locked(
         root,
-        socket,
+        client,
         names,
         table,
         embedder,
@@ -483,7 +484,7 @@ pub fn rebuild_app(
 
 pub fn recover(
     root: &Path,
-    socket: &Path,
+    client: &Client,
     table: &SchemaTable,
     embedder: &mut dyn Embedder,
 ) -> Result<Value, LastSeekError> {
@@ -500,7 +501,7 @@ pub fn recover(
     }
     rebuild_locked(
         root,
-        socket,
+        client,
         &state.names,
         table,
         embedder,
@@ -511,7 +512,7 @@ pub fn recover(
 
 fn rebuild_locked(
     root: &Path,
-    socket: &Path,
+    client: &Client,
     names: &[String],
     table: &SchemaTable,
     embedder: &mut dyn Embedder,
@@ -519,7 +520,7 @@ fn rebuild_locked(
     scope: PreviousScope<'_>,
 ) -> Result<Value, LastSeekError> {
     let started = Instant::now();
-    let source = Source(socket);
+    let source = Source(client);
     let projections = search_catalog::projections(names, table)?;
     let previous_projections = match scope {
         PreviousScope::Recover(previous) => Some(previous),
@@ -608,7 +609,7 @@ fn rebuild_locked(
     }
     store.compact()?;
     let committed = store.committed_rows();
-    let source = Source(socket);
+    let source = Source(client);
     let saved = SourceIdentity {
         id: list_id.clone(),
     };
@@ -625,7 +626,7 @@ fn rebuild_locked(
         recovery.gap_rebuilds = recovery.gap_rebuilds.saturating_add(1);
     }
     let checkpoint = Checkpoint {
-        socket: socket.to_owned(),
+        socket: client.socket().to_owned(),
         source: saved,
         names: schema_names,
         projections,
@@ -654,14 +655,14 @@ fn rebuild_locked(
 pub fn drain(
     dir: &Path,
     mut checkpoint: Checkpoint,
-    socket: &Path,
+    client: &Client,
     table: &SchemaTable,
     embedder: &mut dyn Embedder,
     mut remaining_budget: usize,
 ) -> Result<Value, LastSeekError> {
     checkpoint.require_ready()?;
-    checkpoint.socket = socket.to_owned();
-    let source = Source(socket);
+    checkpoint.socket = client.socket().to_owned();
+    let source = Source(client);
     let projections = search_catalog::projections(&checkpoint.names, table)?;
     if projections != checkpoint.projections {
         return Err(checkpoint.block(dir, Block::SchemaChanged)?);

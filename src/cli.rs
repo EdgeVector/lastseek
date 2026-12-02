@@ -112,7 +112,7 @@ lastseek status [--home DIR] [--table PATH] [--coverage]
 flags. See `lastseek index --help`.
 
   --coverage        add per-schema coverage. Reads the node's schema catalog
-                    over the Unix socket — opt-in on purpose.
+                    through the app socket — opt-in on purpose.
   --coverage-floor F  minimum vectors/source ratio for healthy (default 0.95)
   --source-counts PATH  declared live-record counts
   --lastdb-socket PATH  LastDB Unix socket
@@ -225,7 +225,7 @@ socket path is not used. A changed list id or a gap rebuilds the index.
 lastseek schema-table [--from PATH] [--table PATH] [--lastdb-socket PATH]
 
 Refreshes the resolution table from the LastDB node's schema catalog
-(`GET /api/schemas` over the Unix socket). Pass `--from` with a saved catalog
+(the `schemas` action of the app API). Pass `--from` with a saved catalog
 body to load offline.
 ",
         value_flags: &["--from", "--table", "--lastdb-socket"],

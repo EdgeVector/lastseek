@@ -17,7 +17,7 @@
 //!
 //! # Where the table comes from
 //!
-//! The LastDB node's schema catalog — `GET /api/schemas` over the Unix socket.
+//! The LastDB node's schema catalog — the `schemas` action of the app API.
 //! Each row carries `{descriptive_name, name, identity_hash}`, which is the
 //! whole table this module needs. Refresh it with `lastseek schema-table`.
 
@@ -28,7 +28,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::LastSeekError;
 
-/// One catalog entry, in the shape `GET /api/schemas` serves.
+/// One catalog entry, in the shape the node's schema list serves.
 ///
 /// The response carries far more per entry (field types, classifications,
 /// purpose statements); only these three are deserialized, so a catalog that
@@ -104,7 +104,7 @@ impl SchemaTable {
         self.identities.insert(identity.into());
     }
 
-    /// Build from a `GET /api/schemas` response body.
+    /// Build from a schema list body (`{"schemas": [...]}`).
     ///
     /// Accepts either the bare catalog object or the UDS envelope that wraps
     /// it under `data`. Entries with no `identity_hash` fall back to their

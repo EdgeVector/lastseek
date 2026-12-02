@@ -37,7 +37,7 @@ usage:
                                       apply the LastDB change feed
   lastseek doctor [--home DIR]
   lastseek status --coverage           add per-schema coverage (reads the node
-                                       catalog over the Unix socket)
+                                       catalog through the app socket)
   lastseek schema-table [--from PATH] [--table PATH] [--lastdb-socket PATH]
                                       refresh the node catalog resolution table
   lastseek coverage-declare --schema S --live-records N [--source TEXT]
@@ -56,9 +56,8 @@ start a first build.
                $LASTSEEK_HOME/schema-table.json, or $LASTDB_APP_DATA/schema-table.json,
                or ~/.lastseek/schema-table.json)
   --lastdb-socket PATH
-               LastDB Unix socket (default: $LASTDB_SOCKET_PATH,
-               $LASTSEEK_LASTDB_SOCKET, $LASTDB_SOCKET, or
-               $LASTDB_HOME/data/folddb.sock)
+               LastDB Unix socket (default: $LASTDB_SOCKET_PATH, or the
+               socket of the LastDB home)
   --source-counts PATH
                declared live-record counts (default: $LASTSEEK_SOURCE_COUNTS, or
                $LASTSEEK_HOME/source-counts.json, or $LASTDB_APP_DATA/source-counts.json,
@@ -153,84 +152,30 @@ fn load_schema_table(args: &[String]) -> SchemaTable {
     SchemaTable::load(&path).unwrap_or_default()
 }
 
-/// Load a resolution table from a saved `GET /api/schemas` body.
+/// Load a resolution table from a saved schema list body.
 fn load_schema_table_from_path(src: &str) -> Result<SchemaTable, LastSeekError> {
     let bytes = std::fs::read(src)?;
     SchemaTable::from_catalog_json(&bytes, src)
 }
 
-/// Fetch the node catalog resolution table over the LastDB Unix socket.
+/// Fetch the node catalog resolution table through the LastDB app socket.
 fn fetch_schema_table_from_node(args: &[String]) -> Result<(SchemaTable, String), LastSeekError> {
     let (bytes, source) = fetch_lastdb_catalog(args)?;
     Ok((SchemaTable::from_catalog_json(&bytes, &source)?, source))
 }
 
-fn lastdb_socket(args: &[String]) -> Result<std::path::PathBuf, LastSeekError> {
-    if let Some(path) = flag_value(args, "--lastdb-socket") {
-        return Ok(path.into());
-    }
-    // A developer or CI job names this path itself and leaves LASTDB_APP
-    // unset. The launcher sets both for LastSeek. Another app's path is
-    // that app's socket, so it is not used.
-    if lastseek::honor_lastdb_socket_path()? {
-        if let Ok(path) = std::env::var("LASTDB_SOCKET_PATH") {
-            if !path.is_empty() {
-                return Ok(path.into());
-            }
-        }
-    }
-    if let Ok(path) = std::env::var("LASTSEEK_LASTDB_SOCKET") {
-        return Ok(path.into());
-    }
-    if let Ok(path) = std::env::var("LASTDB_SOCKET") {
-        return Ok(path.into());
-    }
-    if let Ok(home) = std::env::var("LASTDB_HOME") {
-        return Ok(std::path::Path::new(&home).join("data").join("folddb.sock"));
-    }
-    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    Ok(std::path::Path::new(&home)
-        .join(".lastdb")
-        .join("data")
-        .join("folddb.sock"))
+/// The LastDB client: `--lastdb-socket PATH`, or the socket the crate finds.
+fn lastdb_client(args: &[String]) -> Result<lastdb_app_client::Client, LastSeekError> {
+    lastseek::connect(flag_value(args, "--lastdb-socket").as_deref())
 }
 
-/// Read the node schema catalog over the Unix socket.
+/// Read the node schema catalog through the app socket.
 ///
-/// `GET /api/schemas` lists every active schema. The node no longer counts
-/// records on this path.
+/// The `schemas` action lists the schemas the node holds. The node no longer
+/// counts records on this path.
 fn fetch_lastdb_catalog(args: &[String]) -> Result<(Vec<u8>, String), LastSeekError> {
-    let socket = lastdb_socket(args)?;
-    let socket_text = socket.to_string_lossy().to_string();
-    let url = "http://localhost/api/schemas";
-    let mut command = std::process::Command::new("curl");
-    command.args([
-        "-sS",
-        "--fail",
-        "-m",
-        "180",
-        "-H",
-        "X-LastDB-Client: lastseek",
-        "--unix-socket",
-        &socket_text,
-        url,
-    ]);
-    if let Some(header) = lastseek::app_header()? {
-        command.args(["-H", &header]);
-    }
-    let out = command.output()?;
-    if !out.status.success() {
-        return Err(LastSeekError::Embedder(format!(
-            "fetching LastDB catalog over {}: curl exited {:?}: {}",
-            socket.display(),
-            out.status.code(),
-            String::from_utf8_lossy(&out.stderr).trim()
-        )));
-    }
-    Ok((
-        out.stdout,
-        format!("unix://{}:/api/schemas", socket.display()),
-    ))
+    let client = lastdb_client(args)?.with_timeout(std::time::Duration::from_secs(180));
+    lastseek::live_catalog(&client)
 }
 
 fn flag_values(args: &[String], name: &str) -> Vec<String> {
@@ -358,7 +303,7 @@ fn run() -> Result<(), LastSeekError> {
     let root = home(&args);
     if cmd == "rebuild" {
         let table = load_schema_table(&args);
-        let socket = std::path::absolute(lastdb_socket(&args)?)?;
+        let client = lastdb_client(&args)?;
         let mut embedder = embedder_for("fastembed/bge-small-en-v1.5")?;
         if embedder.id() != "fastembed/bge-small-en-v1.5" {
             return Err(LastSeekError::Online(
@@ -367,7 +312,7 @@ fn run() -> Result<(), LastSeekError> {
         }
         let result = lastseek::online::rebuild(
             &root,
-            &socket,
+            &client,
             &flag_values(&args, "--schema"),
             &table,
             embedder.as_mut(),
@@ -731,11 +676,11 @@ fn run() -> Result<(), LastSeekError> {
                     return Err(LastSeekError::Online("--max-files must be positive".into()));
                 }
                 let mut embedder = embedder_for(VectorStore::open(&dir)?.embedder_id())?;
-                let socket = std::path::absolute(lastdb_socket(&args)?)?;
+                let client = lastdb_client(&args)?;
                 let attempt = lastseek::online::drain(
                     &dir,
                     checkpoint.clone(),
-                    &socket,
+                    &client,
                     &table,
                     embedder.as_mut(),
                     max,
@@ -745,7 +690,7 @@ fn run() -> Result<(), LastSeekError> {
                         // The rebuild needs the exclusive publication lock.
                         // Release this selection while retaining the drain lock.
                         drop(selection);
-                        lastseek::online::recover(&root, &socket, &table, embedder.as_mut())?
+                        lastseek::online::recover(&root, &client, &table, embedder.as_mut())?
                     }
                     result => result?,
                 };

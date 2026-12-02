@@ -10,6 +10,15 @@
 # the listing; there is no key file and nothing is copied to GitHub
 # (decision-2026-12-01-apps-publish-with-the-node-key-and-its-account-dev-and-prod-alike).
 # Check the result with scripts/registry-schema-precheck.py --expect-sha <sha>.
+#
+# Jobs:
+#   check          fmt, clippy and a default-feature build (.lastgit/ci.sh)
+#   node           the feature-complete program on a real node from `lastdb dev`:
+#                  scripts/app-check.sh writes records and runs index, status,
+#                  search and schema-table; then the manifest's own prepare and
+#                  probe steps run as written (scripts/run-manifest-steps.sh)
+#   app-ci-rules   the app CI rules lint, an error for this repo
+#   publish        main only: the registry package (unchanged)
 name: ci-required
 
 on:
@@ -26,7 +35,7 @@ jobs:
   check:
     name: check
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
@@ -37,22 +46,97 @@ jobs:
           NO_COLOR: "1"
         run: bash .lastgit/ci.sh
 
+  node:
+    name: index, search and status on a lastdb dev node
+    # LastDB releases only the Apple silicon nightly.
+    runs-on: macos-15
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The model never changes, so its cache key is its checksum.
+      - name: Cache the embedding model
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/lastseek-model
+          key: bge-small-en-v1.5-828e1496d7fa
+      - name: Fetch and verify the embedding model
+        run: bash scripts/ci-fetch-model.sh "$HOME/.cache/lastseek-model"
+      - name: Cache the feature-complete build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: lastseek-neural-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: lastseek-neural-${{ runner.os }}-
+      - name: Build LastSeek with the embedding model enabled
+        run: cargo build --locked --release --features neural
+      - name: Fetch the LastDB nightly (programs only)
+        id: lastdb
+        uses: EdgeVector/.github/lastdb-node@9b01d69243aa1dabd02bef12f141fc8230a5a693
+        with:
+          start: "false"
+      - name: Put lastdb on PATH
+        env:
+          LASTDB_BIN: ${{ steps.lastdb.outputs.bin }}
+        run: echo "$LASTDB_BIN" >> "$GITHUB_PATH"
+      - name: Start a node and install the app
+        run: |
+          set -euo pipefail
+          lastdb dev up --json
+          lastdb dev install owner "$PWD"
+      - name: The real check, as the installed app
+        env:
+          LASTSEEK_BIN: ${{ github.workspace }}/target/release/lastseek
+        run: |
+          set -euo pipefail
+          export LASTSEEK_MODEL_DIR="$HOME/.cache/lastseek-model"
+          lastdb dev exec --as-app lastseek owner -- bash scripts/app-check.sh
+      - name: The manifest's prepare and probe steps, as written
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          export LASTSEEK_MODEL_DIR="$HOME/.cache/lastseek-model"
+          lastdb dev exec --as-app lastseek owner -- bash scripts/run-manifest-steps.sh prepare probe
+      - name: Stop the node and delete its session
+        if: ${{ always() }}
+        run: lastdb dev down --delete
+
+  app-ci-rules:
+    name: app-ci-rules
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EdgeVector/.github/app-ci-rules@9b01d69243aa1dabd02bef12f141fc8230a5a693
+        with:
+          fail-on-findings: "true"
+
   ci-required:
     name: ci-required
     if: ${{ always() }}
-    needs: [check]
+    needs: [check, node, app-ci-rules]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every gate job to pass
         env:
           CHECK_RESULT: ${{ needs.check.result }}
+          NODE_RESULT: ${{ needs.node.result }}
+          RULES_RESULT: ${{ needs.app-ci-rules.result }}
         run: |
-          echo "check=$CHECK_RESULT"
+          echo "check=$CHECK_RESULT node=$NODE_RESULT app-ci-rules=$RULES_RESULT"
           test "$CHECK_RESULT" = "success"
+          test "$NODE_RESULT" = "success"
+          test "$RULES_RESULT" = "success"
 
   publish:
     name: publish
     needs: [ci-required]
+    # app-ci-rules-ok: only the registry upload is limited to main; the same program is built and run on every pull request by the node job
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
