@@ -1,5 +1,7 @@
 # LastSeek
 
+Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
+
 An app names itself and the schemas it wants indexed. LastSeek keeps no list
 of its own: a schema no app named is never read and never indexed. Every field
 of a named schema is embedded.
