@@ -79,6 +79,7 @@ class BuilderCleanup:
         if temporary not in self.output.parents or self.output.stat().st_uid != os.getuid():
             raise RuntimeError("builder summary must be in owned runner-temporary output")
         self.logs, self.events = {}, []
+        self.seen, self.observations, self.unqualified = {}, [], False
         self.proc = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
         self.proc.proc_pidinfo.argtypes = (ctypes.c_int, ctypes.c_int, ctypes.c_uint64,
                                           ctypes.c_void_p, ctypes.c_int)
@@ -208,18 +209,30 @@ class BuilderCleanup:
                     observed.append(item)
         return observed
 
+    def observe(self):
+        """Record one ordinary observation; no builder or timing outcome is required."""
+        try:
+            holders = self._holders()
+        except Exception:
+            self.unqualified = True
+            self.observations.append({"result": "unqualified"})
+            raise
+        self.seen.update((tuple(item["identity"]), item) for item in holders)
+        self.observations.append({"result": "qualified", "builders": holders})
+        return holders
+
     def cleanup(self):
         """Observe quiescence or stop only identity-fenced, log-owning builder groups."""
         summary = {"scope": "owned LastSeek index.log holders only", "events": self.events,
                    "result": "unverified_roots_must_be_retained"}
         try:
+            if self.unqualified:
+                raise RuntimeError("an earlier builder observation was unqualified; roots must be retained")
             deadline = time.monotonic() + 5
-            holders = self._holders()
-            seen = {tuple(item["identity"]): item for item in holders}
+            holders = self.observe()
             while holders and time.monotonic() < deadline:
                 time.sleep(0.2)
-                holders = self._holders()
-                seen.update((tuple(item["identity"]), item) for item in holders)
+                holders = self.observe()
             for item in holders:
                 pid = item["identity"][0]
                 for sig in (signal.SIGTERM, signal.SIGKILL):
@@ -240,10 +253,10 @@ class BuilderCleanup:
                         time.sleep(0.1)
                     if self._identity(pid) is None:
                         break
-            remaining = self._holders()
+            remaining = self.observe()
             if remaining:
                 raise RuntimeError("owned builder log descriptors remain open")
-            for item in seen.values():
+            for item in self.seen.values():
                 until = time.monotonic() + 5
                 while True:
                     try:
@@ -253,11 +266,12 @@ class BuilderCleanup:
                     if time.monotonic() >= until:
                         raise RuntimeError("a builder group remains; roots must be retained")
                     time.sleep(0.1)
-            summary["observed_builders"] = list(seen.values())
             summary["result"] = "verified_owned_builder_absence"
         except Exception:
             summary["result"] = "unverified_roots_must_be_retained"
             raise
         finally:
+            summary["observed_builders"] = list(self.seen.values())
+            summary["observations"] = self.observations
             summary["registered_logs"] = [str(path) for path in self.logs]
             (self.output / "builder-cleanup.json").write_text(json.dumps(summary, indent=2) + "\n")

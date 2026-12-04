@@ -183,6 +183,9 @@ def basic(project, binary, output):
         capture.run("model-location", seek("--registry-model-dir"))
         capture.run("restricted-model-and-metadata", seek("--registry-probe"))
         slugs = seed(capture, socket, os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"])
+        capture.run("index-background", seek("index", "--app", "brain", "--schema", SCHEMA))
+        capture.builders.observe()
+        capture.run("status-after-background-index", seek("status", "--app", "brain"))
         capture.run("index", seek("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
         snapshot(capture, socket, seek, "native-ready", slugs)
         capture.run("search", seek("search", "--app", "brain", "--schema", SCHEMA,
