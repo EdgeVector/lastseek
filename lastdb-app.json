@@ -1,6 +1,6 @@
 {
   "app_id": "lastseek",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "source": "https://github.com/EdgeVector/lastseek.git",
   "metadata": {
     "display_name": "lastseek",
@@ -1267,6 +1267,6 @@
     ],
     "post_install": []
   },
-  "dependencies": [],
+  "dependencies": {},
   "audience": "public"
 }
