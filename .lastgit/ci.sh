@@ -28,13 +28,14 @@ jq -e --arg version "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n
   def newest: {"alternate_key": {"order_by": [{"field": "knowledge_record_updated_at", "order": "largest_first"}]}};
   def recent: {"knowledge_record_updated_at": {"sorted": "largest_first"}, "knowledge_record_status": newest};
   .app_id == "lastseek" and .version == $version
+  and (.dependencies == {})
   and (.schemas | all(.record_keys.alternates == {}))
   and ((.schemas | map(.name) | sort) == (.access.read | sort))
   and (.schemas | map(select(.name != "brain/BrainAttachmentIndex" and .name != "brain/Task") | .field_keys == recent) | all)
   and (.schemas[] | select(.name == "brain/Task") | .field_keys == (recent + {"parent_design_slug": newest}))
   and (.schemas[] | select(.name == "brain/BrainAttachmentIndex") | has("field_keys") | not)
 ' lastdb-app.json >/dev/null || {
-  echo "lastdb-app.json: wrong version, a named alternate key, or brain marked fields that differ from brain's definitions" >&2
+  echo "lastdb-app.json: wrong version, a dependency map that is not empty, a named alternate key, or brain marked fields that differ from brain's definitions" >&2
   exit 1
 }
 

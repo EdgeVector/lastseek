@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "lastseek"
-version = "0.3.3"
+version = "0.3.4"
 dependencies = [
  "fastembed",
  "fs2",
