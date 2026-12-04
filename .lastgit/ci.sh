@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+python3 scripts/check-app-versioning.py
+
 # The GitHub runner image does not put rustup's user-local toolchain on PATH.
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 command -v cargo >/dev/null

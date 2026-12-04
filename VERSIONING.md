@@ -1,0 +1,17 @@
+# LastSeek compatibility contract
+
+LastSeek remains experimental at 0.x. Its index lifecycle, model/configuration choices and machine-readable result envelopes are not yet a reviewed 1.0 compatibility commitment. Promotion requires the review and upgrade evidence in the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
+
+## Supported public surface
+
+The current surface includes the documented `index`, `search`, `status`, `rebuild`, `query` and `drain` commands, their options, exit behavior and JSON output. Preserve the configured app index directory under `LASTSEEK_HOME` and the distinction between a ready, building, absent, failed or rebuild-required index.
+
+LastSeek runs outside Mini. Its indexes are local-only and regenerable; LastDB retains the original records. A compatible upgrade must preserve access to the source records and the documented index/rebuild behavior. A change to a local index format must be explicit and must not delete LastDB data. This release changes no index format, schema, access permission, model, SDK or runtime dependency.
+
+An incompatible public change increments the experimental minor version after compatibility review. Compatible fixes, documentation and release tooling increment the patch. Experimental status does not permit data loss.
+
+## Version sources and release evidence
+
+`lastdb-app.json` and `Cargo.toml`'s package version produce the release. `--version` derives from `CARGO_PKG_VERSION`. `Cargo.lock` repeats the root package version as generated resolution metadata; it is updated with the package rather than defining an independent release. Vendored library versions, LastDB compatibility metadata and index format versions are separate contracts.
+
+The existing required source gate runs the canonical vendored checker. Real CI builds the default and neural programs, then runs index, search, status and the manifest's prepare/probe steps on an isolated `lastdb dev` node. The accepted-main package path remains required before publication. Source alignment does not prove those operations or a future 1.0 promotion.
