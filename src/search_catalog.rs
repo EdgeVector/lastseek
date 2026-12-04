@@ -3,7 +3,7 @@
 //! The app that wants search names its schemas (`lastseek rebuild --schema`).
 //! LastSeek keeps no list of its own and reads nothing the caller did not
 //! name, so a schema no app asked for is never indexed. Every field of a named
-//! schema is embedded.
+//! schema is embedded, subject to its declared field policy.
 
 use std::collections::BTreeMap;
 
@@ -24,7 +24,15 @@ pub(crate) fn projections(
         .iter()
         .map(|name| {
             let identity = table.identity_for_name(name).unwrap_or(name).to_string();
-            (name.clone(), Projection { identity })
+            let policy = table.index_policy_for_name(name);
+            (
+                name.clone(),
+                Projection {
+                    identity,
+                    searchable_fields: policy.searchable_fields,
+                    classifications: policy.classifications,
+                },
+            )
         })
         .collect())
 }

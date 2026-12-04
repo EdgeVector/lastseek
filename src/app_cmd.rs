@@ -357,7 +357,7 @@ fn build_foreground(app: &str, dir: &Path, schemas: &[String]) -> Result<(), Las
 }
 
 fn run_rebuild(dir: &Path, schemas: &[String]) -> Result<(), LastSeekError> {
-    let table = super::load_schema_table(&[]);
+    let (table, _) = super::fetch_schema_table_from_node(&[])?;
     let client = lastseek::connect(None)?;
     let mut embedder = super::embedder_for("fastembed/bge-small-en-v1.5")?;
     if embedder.id() != "fastembed/bge-small-en-v1.5" {
@@ -380,7 +380,7 @@ fn catch_up(
     let Some(_guard) = online::try_lock_updates(root)? else {
         return Ok((true, fallback));
     };
-    let table = super::load_schema_table(&[]);
+    let (table, _) = super::fetch_schema_table_from_node(&[])?;
     let drained = lastseek::connect(None).and_then(|client| {
         online::drain(
             &published.dir,

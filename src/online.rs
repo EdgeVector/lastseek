@@ -310,6 +310,7 @@ impl Applied {
 struct Importer<'a> {
     source: Source<'a>,
     table: &'a SchemaTable,
+    projections: &'a BTreeMap<String, Projection>,
     store: &'a mut VectorStore,
     embedder: &'a mut dyn Embedder,
 }
@@ -321,14 +322,17 @@ impl Importer<'_> {
     }
 
     fn read_ops(&mut self, schema: &str, keys: &[Key]) -> Result<Vec<PendingOp>, LastSeekError> {
+        let projection = self
+            .projections
+            .get(schema)
+            .ok_or_else(|| invalid(format!("missing index policy for schema {schema}")))?;
         let mut ops = Vec::new();
         for keys in keys.chunks(READ_BATCH) {
             let mut rows = self.source.records(schema, keys)?;
             let batch = Batch {
                 schema_name: schema.to_owned(),
-                // Every field of a schema the caller named is embedded.
-                searchable_fields: None,
-                classifications: None,
+                searchable_fields: projection.searchable_fields.clone(),
+                classifications: projection.classifications.clone(),
                 changes: keys
                     .iter()
                     .map(|key| {
@@ -559,6 +563,7 @@ fn rebuild_locked(
         let mut importer = Importer {
             source,
             table,
+            projections: &projections,
             store: &mut store,
             embedder,
         };
@@ -673,6 +678,7 @@ pub fn drain(
     let mut importer = Importer {
         source,
         table,
+        projections: &projections,
         store: &mut store,
         embedder,
     };

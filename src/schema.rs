@@ -40,6 +40,15 @@ struct CatalogEntry {
     name: String,
     #[serde(default)]
     identity_hash: Option<String>,
+    /// An absent list leaves indexing unspecified; an empty list opts the
+    /// whole schema out.
+    #[serde(default)]
+    searchable_fields: Option<Vec<String>>,
+    /// The schema manifest calls this `field_classifications`. Accept the
+    /// shorter catalog spelling too, so either catalog representation carries
+    /// the owner policy through online ingestion.
+    #[serde(default, alias = "classifications")]
+    field_classifications: Option<BTreeMap<String, Vec<String>>>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -59,6 +68,9 @@ pub struct SchemaTable {
     /// Catalog `name` → node `identity_hash`. The ingest-side translation.
     #[serde(default)]
     by_name: BTreeMap<String, String>,
+    /// Catalog `name` → the field policy the owner declared for indexing.
+    #[serde(default)]
+    policies_by_name: BTreeMap<String, IndexPolicy>,
     /// Readable `descriptive_name` → every identity hash carrying it.
     ///
     /// Set-valued on purpose. `Card` is six distinct identities on a live
@@ -70,6 +82,12 @@ pub struct SchemaTable {
     /// be told apart from a typo.
     #[serde(default)]
     identities: BTreeSet<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct IndexPolicy {
+    pub searchable_fields: Option<Vec<String>>,
+    pub classifications: Option<BTreeMap<String, Vec<String>>>,
 }
 
 /// What resolved a scope term. Reported by `doctor` so a table that has gone
@@ -126,7 +144,14 @@ impl SchemaTable {
                 .identity_hash
                 .filter(|h| !h.is_empty())
                 .unwrap_or_else(|| e.name.clone());
-            table.by_name.insert(e.name, identity.clone());
+            table.by_name.insert(e.name.clone(), identity.clone());
+            table.policies_by_name.insert(
+                e.name,
+                IndexPolicy {
+                    searchable_fields: e.searchable_fields,
+                    classifications: e.field_classifications,
+                },
+            );
             if let Some(d) = e.descriptive_name.filter(|d| !d.is_empty()) {
                 table
                     .by_descriptive
@@ -201,6 +226,10 @@ impl SchemaTable {
     /// naming the gap.
     pub fn identity_for_name(&self, name: &str) -> Option<&str> {
         self.by_name.get(name).map(String::as_str)
+    }
+
+    pub(crate) fn index_policy_for_name(&self, name: &str) -> IndexPolicy {
+        self.policies_by_name.get(name).cloned().unwrap_or_default()
     }
 
     /// Query-side resolution of one caller-facing scope term.
