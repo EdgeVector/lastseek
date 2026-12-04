@@ -20,6 +20,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[path = "app_catch_up.rs"]
+mod catch_up;
+
 const BUILDING: &str = "building";
 const READY: &str = "ready";
 const FAILED: &str = "failed";
@@ -189,7 +192,7 @@ fn search(args: &[String]) -> Result<(), LastSeekError> {
     let mut embedder = super::embedder_for(probe.embedder_id())?;
     drop(probe);
     let (stale, applied_through) =
-        catch_up(&app, &dir, &published, embedder.as_mut(), max_changes)?;
+        catch_up::run(&app, &dir, &published, embedder.as_mut(), max_changes)?;
 
     let store = VectorStore::open(&published.dir)?;
     let mut table = super::load_schema_table(args);
@@ -369,105 +372,6 @@ fn run_rebuild(dir: &Path, schemas: &[String]) -> Result<(), LastSeekError> {
     Ok(())
 }
 
-fn catch_up(
-    app: &str,
-    root: &Path,
-    published: &Published,
-    embedder: &mut dyn lastseek::embed::Embedder,
-    max_changes: usize,
-) -> Result<(bool, String), LastSeekError> {
-    let fallback = published.checkpoint.cursor();
-    let Some(_guard) = online::try_lock_updates(root)? else {
-        return Ok((true, fallback));
-    };
-    let (table, _) = super::fetch_schema_table_from_node(&[])?;
-    let drained = lastseek::connect(None).and_then(|client| {
-        online::drain(
-            &published.dir,
-            published.checkpoint.clone(),
-            &client,
-            &table,
-            embedder,
-            max_changes,
-        )
-    });
-    drop(_guard);
-    match drained {
-        Ok(value) => {
-            let stale = value
-                .get("has_more")
-                .and_then(Value::as_bool)
-                .unwrap_or(true);
-            let applied = value
-                .get("applied_through")
-                .and_then(Value::as_str)
-                .unwrap_or(&fallback)
-                .to_string();
-            Ok((stale, applied))
-        }
-        Err(error) if feed_needs_rebuild(&error) => {
-            // The published index stays readable. Rebuild in another process,
-            // the same way `index` does. This search does not call `recover`.
-            if !online::build_running(root)? {
-                let schemas = published.checkpoint.names().to_vec();
-                eprintln!(
-                    "lastseek: the changes list needs a rebuild; indexing {app} in the background"
-                );
-                if let Err(error) = write_state(
-                    root,
-                    &IndexState {
-                        state: BUILDING.into(),
-                        schemas: schemas.clone(),
-                        started_at: rfc3339_now(),
-                        finished_at: None,
-                        error: None,
-                    },
-                ) {
-                    eprintln!("lastseek: could not record the rebuild: {error}");
-                }
-                if let Err(error) = spawn_build(root, app, &schemas) {
-                    let line = one_line(&error);
-                    eprintln!("lastseek: could not start the rebuild: {error}");
-                    if let Err(error) = write_state(
-                        root,
-                        &IndexState {
-                            state: FAILED.into(),
-                            schemas,
-                            started_at: rfc3339_now(),
-                            finished_at: Some(rfc3339_now()),
-                            error: Some(line),
-                        },
-                    ) {
-                        eprintln!("lastseek: could not record the rebuild failure: {error}");
-                    }
-                }
-            }
-            Ok((true, cursor_of(&published.dir, &fallback)))
-        }
-        Err(error) if lastdb_unreachable(&error) => {
-            Ok((true, cursor_of(&published.dir, &fallback)))
-        }
-        Err(error) => Err(error),
-    }
-}
-
-fn feed_needs_rebuild(error: &LastSeekError) -> bool {
-    matches!(
-        error,
-        LastSeekError::OnlineFeedGap | LastSeekError::ChangesListReplaced
-    ) || matches!(error, LastSeekError::Online(message) if message.contains("indexed schemas changed"))
-}
-
-fn lastdb_unreachable(error: &LastSeekError) -> bool {
-    matches!(error, LastSeekError::Io(_) | LastSeekError::Unreachable(_))
-}
-
-fn cursor_of(slot: &Path, fallback: &str) -> String {
-    online::read_checkpoint(slot)
-        .map(|checkpoint| checkpoint.cursor())
-        .unwrap_or_else(|_| fallback.to_string())
-}
-
 /// Re-exec this binary as `index --wait` in a new process group.
 ///
 /// The parent does not wait. Stdin is closed. Stdout and stderr append to
@@ -519,7 +423,12 @@ fn exact_ready(dir: &Path, schemas: &[String]) -> Result<Option<Published>, Last
     if published.checkpoint.needs_rebuild() || !published.checkpoint.same_schemas(schemas) {
         return Ok(None);
     }
-    Ok(Some(published))
+    let (table, _) = super::fetch_schema_table_from_node(&[])?;
+    match published.checkpoint.require_policy(&table) {
+        Ok(()) => Ok(Some(published)),
+        Err(LastSeekError::IndexPolicyChanged) => Ok(None),
+        Err(error) => Err(error),
+    }
 }
 
 /// Record a ready outcome when the published index is already the requested

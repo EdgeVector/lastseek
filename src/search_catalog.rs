@@ -20,19 +20,24 @@ pub(crate) fn projections(
             "name the schemas to index: lastseek rebuild --schema NAME...",
         ));
     }
-    Ok(names
+    names
         .iter()
         .map(|name| {
-            let identity = table.identity_for_name(name).unwrap_or(name).to_string();
-            let policy = table.index_policy_for_name(name);
-            (
+            let identity = table
+                .identity_for_name(name)
+                .ok_or_else(|| invalid(format!("missing full schema metadata for {name}")))?
+                .to_string();
+            let policy = table
+                .index_policy_for_name(name)
+                .ok_or_else(|| invalid(format!("missing index policy for schema {name}")))?;
+            Ok((
                 name.clone(),
                 Projection {
                     identity,
                     searchable_fields: policy.searchable_fields,
                     classifications: policy.classifications,
                 },
-            )
+            ))
         })
-        .collect())
+        .collect()
 }

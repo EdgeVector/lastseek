@@ -15,6 +15,7 @@ use lastseek::LastSeekError;
 use std::io::Read;
 
 mod app_cmd;
+mod registry;
 
 const USAGE: &str = "\
 lastseek — memory-mapped semantic vector search for LastDB
@@ -270,6 +271,10 @@ fn run() -> Result<(), LastSeekError> {
         return Ok(());
     };
 
+    if registry::handles(&cmd) {
+        return registry::run(&args);
+    }
+
     // `lastseek --version` prints `lastseek <semver>`. Release tooling and the
     // Homebrew formula test read the LAST whitespace token as the version, so
     // keep this exact two-token shape.
@@ -343,6 +348,8 @@ fn run() -> Result<(), LastSeekError> {
         }
         if cmd == "query" {
             checkpoint.require_ready()?;
+            let (table, _) = fetch_schema_table_from_node(&args)?;
+            checkpoint.require_policy(&table)?;
         }
     }
 

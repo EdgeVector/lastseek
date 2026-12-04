@@ -8,7 +8,9 @@ A `stable` registry channel is a distribution lane. It does not change the app's
 
 The current surface includes the documented `index`, `search`, `status`, `rebuild`, `query` and `drain` commands, their options, exit behavior and JSON output. Preserve the configured app index directory under `LASTSEEK_HOME` and the distinction between a ready, building, absent, failed or rebuild-required index.
 
-LastSeek runs outside Mini. Its indexes are local-only and regenerable; LastDB retains the original records. A compatible upgrade must preserve access to the source records and the documented index/rebuild behavior. A change to a local index format must be explicit and must not delete LastDB data. This release changes no index format, schema, access permission, model, SDK or runtime dependency.
+LastSeek runs outside Mini. Its indexes are local-only and regenerable; LastDB retains the original records. A compatible upgrade must preserve access to the source records and the documented index/rebuild behavior. A change to a local index format must be explicit and must not delete LastDB data. Version0.3.6 changes no index format, schema, model, SDK or ONNX Runtime pin. It reduces the app grant to schema reads plus changes, provisions the existing pinned model at the runtime-selected path, and updates the locked TLS dependency. The actual restricted metadata probe requires a LastDB node supporting schema metadata through read grants; the installer refuses activation on an older node.
+
+Online searches require confirmed current full field metadata. A restrictive field-policy change or unavailable metadata refuses use of old vectors until a replacement generation is ready. This corrects the earlier fail-open behavior; it does not promise offline availability for an online index. Legacy/offline supplied searchable_fields remains supported, while current LastDB metadata expresses exclusions through field_classifications.
 
 An incompatible public change increments the experimental minor version after compatibility review. Compatible fixes, documentation and release tooling increment the patch. Experimental status does not permit data loss.
 

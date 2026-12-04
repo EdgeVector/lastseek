@@ -50,19 +50,11 @@ jobs:
     name: index, search and status on a lastdb dev node
     # LastDB releases only the Apple silicon nightly.
     runs-on: macos-15
-    timeout-minutes: 10
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # The model never changes, so its cache key is its checksum.
-      - name: Cache the embedding model
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/lastseek-model
-          key: bge-small-en-v1.5-828e1496d7fa
-      - name: Fetch and verify the embedding model
-        run: bash scripts/ci-fetch-model.sh "$HOME/.cache/lastseek-model"
       - name: Cache the feature-complete build
         uses: actions/cache@v4
         with:
@@ -88,23 +80,30 @@ jobs:
           set -euo pipefail
           lastdb dev up --json
           lastdb dev install owner "$PWD"
-      - name: The real check, as the installed app
-        env:
-          LASTSEEK_BIN: ${{ github.workspace }}/target/release/lastseek
-        run: |
-          set -euo pipefail
-          export LASTSEEK_MODEL_DIR="$HOME/.cache/lastseek-model"
-          lastdb dev exec --as-app lastseek owner -- bash scripts/app-check.sh
-      - name: The manifest's prepare and probe steps, as written
+      - name: Prepare the default model and probe the restricted app as declared
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          export LASTSEEK_MODEL_DIR="$HOME/.cache/lastseek-model"
           lastdb dev exec --as-app lastseek owner -- bash scripts/run-manifest-steps.sh prepare probe
+      - name: Capture ordinary native app operations
+        env:
+          LASTSEEK_BIN: ${{ github.workspace }}/dist/lastseek
+          LASTSEEK_OPERATION_CAPTURE: ${{ runner.temp }}/lastseek-operations
+        run: |
+          set -euo pipefail
+          lastdb dev exec --as-app lastseek owner -- bash scripts/app-check.sh
       - name: Stop the node and delete its session
         if: ${{ always() }}
         run: lastdb dev down --delete
+      - name: Retain native operation captures for manual review
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lastseek-operations-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lastseek-operations/
+          retention-days: 14
+          if-no-files-found: warn
 
   app-ci-rules:
     name: app-ci-rules

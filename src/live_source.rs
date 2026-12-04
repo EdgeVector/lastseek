@@ -186,20 +186,52 @@ pub(crate) fn lastdb(error: ClientError) -> LastSeekError {
 /// The node's schema catalog as the JSON `{"schemas": [...]}` that
 /// `SchemaTable::from_catalog_json` reads, and where it came from.
 pub(crate) fn catalog(client: &Client) -> Result<(Vec<u8>, String), LastSeekError> {
-    // The lightweight list omits `searchable_fields` and
-    // `field_classifications`. Online ingestion must retain those owner
-    // policies, so request the full schema definitions through the app socket.
+    // Only the full definitions carry current field classifications. This
+    // read uses the app's existing schema read grants, never administration.
     let catalog = retry_busy(Retry::default(), || {
-        client.databases(&serde_json::json!({
-            "action": "schemas",
-            "include_full": true,
-        }))
+        // SDK0.26's generic request supports include_full; its list_schemas
+        // convenience function requests only lightweight metadata.
+        client.databases(&serde_json::json!({"action": "schemas", "include_full": true}))
     })
     .map_err(lastdb)?;
+    if catalog.get("ok") != Some(&Value::Bool(true))
+        || catalog.get("full_included") != Some(&Value::Bool(true))
+    {
+        return Err(invalid(
+            "LastDB did not confirm full schema metadata; upgrade LastDB",
+        ));
+    }
     let entries = catalog
         .get("schemas")
         .and_then(Value::as_array)
-        .ok_or_else(|| invalid("schema catalog reply has no schemas list"))?;
+        .ok_or_else(|| invalid("LastDB schema metadata reply has no schemas list"))?;
+    if catalog.get("count").and_then(Value::as_u64) != u64::try_from(entries.len()).ok() {
+        return Err(invalid(
+            "LastDB returned an incomplete schema metadata list",
+        ));
+    }
+    for entry in entries {
+        if !entry.is_object()
+            || entry
+                .get("name")
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+            || entry
+                .get("identity_hash")
+                .and_then(Value::as_str)
+                .is_none_or(str::is_empty)
+        {
+            return Err(invalid(
+                "LastDB returned incomplete schema identity metadata",
+            ));
+        }
+        if entry
+            .get("field_classifications")
+            .is_some_and(|value| !value.is_object())
+        {
+            return Err(invalid("LastDB returned malformed field classifications"));
+        }
+    }
     let bytes = serde_json::to_vec(&serde_json::json!({ "schemas": entries }))?;
     Ok((
         bytes,
