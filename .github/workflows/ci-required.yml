@@ -235,7 +235,7 @@ jobs:
     name: publish
     needs: [ci-required]
     # app-ci-rules-ok: only the registry upload is limited to main; the same program is built and run on every pull request by the node job
-    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    if: ${{ always() && needs.ci-required.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
     uses: EdgeVector/last-stack/.github/workflows/registry-app-package.yml@main
