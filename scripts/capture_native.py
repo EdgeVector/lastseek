@@ -12,6 +12,7 @@ import subprocess
 import sys
 import time
 
+from capture_children import BuilderCleanup
 
 SCHEMA = "brain/Design"
 
@@ -34,6 +35,7 @@ class Capture:
             self.environment.pop(key, None)
         self.environment["LASTSEEK_EMBEDDER"] = "bge"
         self.unverified_groups = []
+        self.builders = BuilderCleanup(output)
 
     def run(self, label, arguments, *, environment=None, cwd=None, allow_refusal=False,
             source_fetch=False, timeout=180, output_path=None):
@@ -65,20 +67,17 @@ class Capture:
             raise RuntimeError(f"{label} exited {code}; see retained captures")
         return stdout
 
-    def api(self, label, socket, route, body):
-        """The public API through curl's existing Unix-socket transport; no bespoke provider."""
+    def api(self, label, socket, operation, body):
+        """Record actual typed public SDK results; this is not a raw HTTP capture."""
         request, response = self.output / f"{label}.request.json", self.output / f"{label}.response.json"
         request.write_text(json.dumps(body, indent=2) + "\n")
-        status = self.run(label, ["curl", "--silent", "--show-error", "--noproxy", "*", "--max-time", "45",
-                                 "--unix-socket", socket, "--request", "POST",
-                                 "--header", "Content-Type: application/json", "--data-binary", f"@{request}",
-                                 "--output", response, "--write-out", "%{http_code}", f"http://localhost{route}"])
-        code = int(status.read_text())
+        environment = dict(self.environment)
+        environment.pop("LASTDB_APP", None)
+        operator = Path(environment["CAPTURE_SDK_BINARY"]).resolve(strict=True)
+        self.run(label, [operator, operation, socket, request], environment=environment, output_path=response)
         value = json.loads(response.read_text())
-        if not 200 <= code < 300:
-            raise RuntimeError(f"{label} returned HTTP {code}; actual response retained")
-        if not isinstance(value, dict) or "error" in value:
-            raise RuntimeError(f"{label} returned no successful object; actual response retained")
+        if (not isinstance(value, (dict, list)) or isinstance(value, dict) and "error" in value):
+            raise RuntimeError(f"{label} returned no successful SDK result; actual result retained")
         return value
 
 
@@ -123,9 +122,9 @@ def seed(capture, socket, suffix):
                   "knowledge_record_tag_labels": [], "knowledge_record_created_at": now,
                   "knowledge_record_updated_at": now}
         mutations.append({"schema": SCHEMA, "key": {"hash": slug}, "op": "create", "record": fields})
-    reply = capture.api("source-create-batch", socket, "/v1/write", {"mutations": mutations})
+    reply = capture.api("source-create-batch", socket, "write", {"mutations": mutations})
     revisions = reply.get("revisions")
-    if (reply.get("status") != "applied" or reply.get("written") != len(mutations) or not isinstance(revisions, list)
+    if (reply.get("status") != "applied" or not isinstance(revisions, list)
             or len(revisions) != len(mutations) or any(not isinstance(value, str) or not value for value in revisions)):
         raise RuntimeError("source batch has no complete committed receipt; raw response retained")
     return [record[0] for record in records]
@@ -134,19 +133,19 @@ def seed(capture, socket, suffix):
 def snapshot(capture, socket, seek, label, slugs):
     """Known source keys share one read; independent source/index metadata calls run together."""
     calls = [
-        lambda: capture.api(f"{label}-source", socket, "/v1/read", {"reads": source_items(slugs)}),
+        lambda: capture.api(f"{label}-source", socket, "read", {"reads": source_items(slugs)}),
         lambda: capture.run(f"{label}-status", seek("status", "--app", "brain")),
         lambda: capture.run(f"{label}-schema-table", seek("schema-table", "--table", capture.output / f"{label}.table.json")),
     ]
     with ThreadPoolExecutor(max_workers=3) as pool:
         results = list(pool.map(lambda call: call(), calls))
     source = results[0]
-    results = source.get("results")
+    results = source
     if not isinstance(results, list) or len(results) != len(slugs):
         raise RuntimeError(f"{label}: source reads did not return every requested result; raw response retained")
     rows = []
     for slug, result in zip(slugs, results):
-        if not isinstance(result, dict) or "error" in result:
+        if not isinstance(result, dict) or result.get("kind") != "records" or "error" in result:
             raise RuntimeError(f"{label}: a source read was refused; raw response retained")
         records = result.get("records")
         if (not isinstance(records, list) or len(records) != 1
@@ -170,19 +169,38 @@ def basic(project, binary, output):
     env = dict(os.environ)
     env["LASTSEEK_HOME"] = str(Path(env["LASTDB_APP_DATA"]) / f"ci-index-{os.environ['GITHUB_RUN_ID']}")
     capture = Capture(project, output, env)
+    capture.builders.register(Path(env["LASTSEEK_HOME"]) / "apps/brain/index.log", binary)
+    marker = output / "cleanup-unverified"
+    marker.write_text("Builder cleanup has not yet established owned-process absence.\n")
     owner = {key: value for key, value in capture.environment.items()
              if key not in ("LASTDB_APP", "LASTDB_SOCKET_PATH", "FOLDDB_SOCKET_PATH")}
-    status = capture.run("owner-status", ["lastdb", "status", "--json"], environment=owner)
-    socket = json.loads(status.read_text())["socket"]
-    seek = lambda *args: [str(binary), *map(str, args)]
-    capture.run("version", seek("--version"))
-    capture.run("model-location", seek("--registry-model-dir"))
-    capture.run("restricted-model-and-metadata", seek("--registry-probe"))
-    slugs = seed(capture, socket, os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"])
-    capture.run("index", seek("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
-    snapshot(capture, socket, seek, "native-ready", slugs)
-    capture.run("search", seek("search", "--app", "brain", "--schema", SCHEMA,
-                               "--k", "5", "resume an interrupted delivery workflow"))
+    failures = []
+    try:
+        status = capture.run("owner-status", ["lastdb", "status", "--json"], environment=owner)
+        socket = json.loads(status.read_text())["socket"]
+        seek = lambda *args: [str(binary), *map(str, args)]
+        capture.run("version", seek("--version"))
+        capture.run("model-location", seek("--registry-model-dir"))
+        capture.run("restricted-model-and-metadata", seek("--registry-probe"))
+        slugs = seed(capture, socket, os.environ["GITHUB_RUN_ID"] + "-" + os.environ["GITHUB_RUN_ATTEMPT"])
+        capture.run("index", seek("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
+        snapshot(capture, socket, seek, "native-ready", slugs)
+        capture.run("search", seek("search", "--app", "brain", "--schema", SCHEMA,
+                                   "--k", "5", "resume an interrupted delivery workflow"))
+    except Exception as error:
+        failures.append(str(error))
+    finally:
+        try:
+            capture.builders.cleanup()
+            if capture.unverified_groups:
+                raise RuntimeError("owned foreground group absence remains unverified")
+            marker.unlink()
+        except Exception as error:
+            failures.append(str(error))
+        (output / "cleanup.json").write_text(json.dumps({"failures": failures,
+            "data_deletion_allowed": not marker.exists()}, indent=2) + "\n")
+    if failures:
+        raise RuntimeError("; ".join(failures))
 
 
 def main():
@@ -206,6 +224,8 @@ def main():
     (output / "context.json").write_text(json.dumps({
         "workflow_source": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
         "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+        "operator": {"sdk": "lastdb_app_client=0.26.0", "response_kind": "typed SDK serialization",
+                     "binary_sha256": sha256(Path(os.environ["CAPTURE_SDK_BINARY"]))},
         "lastdb": {key: os.environ.get(f"CAPTURE_LASTDB_{key.upper()}")
                    for key in ("tag", "version", "revision", "sha256")},
         "scope": "candidate operations under native dev grants; not signed registry activation",

@@ -123,7 +123,7 @@ def policy_episode(capture, session, seek, slugs):
     no restoration or secure-erasure claim is made. Public queries expose only
     keys/identities/scores, so capture does not claim to observe stored snippets.
     """
-    before = capture.api("policy-before-full-metadata", session.socket, "/v1/x/databases",
+    before = capture.api("policy-before-full-metadata", session.socket, "databases",
                          {"action": "schemas", "include_full": True})
     original = real_full_schema(before)
     field = "knowledge_record_slug"
@@ -131,9 +131,9 @@ def policy_episode(capture, session, seek, slugs):
         raise RuntimeError("the real existing field is not unclassified; no policy change attempted")
     declaration = {key: original[key] for key in SCHEMA_FIELDS if key in original}
     declaration["field_classifications"] = {**original["field_classifications"], field: ["no_index"]}
-    capture.api("policy-add-classification", session.socket, "/v1/x/databases",
+    capture.api("policy-add-classification", session.socket, "databases",
                 {"action": "declare_schema", "app_id": "brain", "schema": declaration})
-    after = capture.api("policy-after-full-metadata", session.socket, "/v1/x/databases",
+    after = capture.api("policy-after-full-metadata", session.socket, "databases",
                         {"action": "schemas", "include_full": True})
     changed = real_full_schema(after)
     (capture.output / "policy-maintenance-scope.json").write_text(json.dumps({
@@ -166,6 +166,7 @@ def candidate(capture, session, context):
         raise RuntimeError("baseline source does not match the immutable source pin")
     package = baseline_package(capture, baseline, session.temporary)
     binary = baseline / "dist/lastseek"
+    capture.builders.register(session.home / ".lastseek/apps/brain/index.log", binary)
     context.update(baseline_source=BASELINE, baseline_binary_sha256=sha256(binary),
                    baseline_package=package)
     session.start()
@@ -184,6 +185,7 @@ def candidate(capture, session, context):
     capture.run("candidate-native-prepare-and-probe", session.app(
         "bash", capture.project / "scripts/run-manifest-steps.sh", "prepare", "probe"), timeout=600)
     current_binary = capture.project / "dist/lastseek"
+    capture.builders.register(session.home / ".lastseek/apps/brain/index.log", current_binary)
     context["candidate_binary_sha256"] = sha256(current_binary)
     current = lambda *args: session.app(current_binary, *args)
     snapshot(capture, session.socket, current, "candidate-before-further-writes", slugs)
@@ -209,6 +211,7 @@ def signed(capture, session, expected, context):
     receipt = json.loads((current / "lastdb-app-install.json").read_text())
     if receipt.get("sha") != expected:
         raise RuntimeError("signed DEV install selected a different source; raw receipt is not retained")
+    capture.builders.register(session.home / ".lastseek/apps/brain/index.log", current / "source/dist/lastseek")
     context.update(installed_source=receipt["sha"], installed_version=receipt["version"],
                    installed_access=receipt["listing"]["access"],
                    installed_binary_sha256=sha256(current / "source/dist/lastseek"))
@@ -238,13 +241,16 @@ def main():
     if Path(os.environ["RUNNER_TEMP"]).resolve() not in output.parents:
         raise RuntimeError("capture output must stay under RUNNER_TEMP")
     output.mkdir(parents=True, mode=0o700, exist_ok=False)
+    operator_facts = {"sdk": "lastdb_app_client=0.26.0", "response_kind": "typed SDK serialization",
+                      "binary_sha256": sha256(Path(os.environ["CAPTURE_SDK_BINARY"]))}
+    capture = Capture(project, output, os.environ)
     temporary = Path(tempfile.mkdtemp(prefix="ls-cap-", dir="/tmp")).resolve()
     stat = temporary.stat()
     temporary_identity = (stat.st_dev, stat.st_ino, stat.st_uid)
-    capture = Capture(project, output, os.environ)
     session = None
     context = {"phase": args.phase, "workflow_source": os.environ["GITHUB_SHA"],
                "run_id": os.environ["GITHUB_RUN_ID"], "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
+               "operator": operator_facts,
                "lastdb": {key: os.environ.get(f"CAPTURE_LASTDB_{key.upper()}")
                           for key in ("tag", "version", "revision", "sha256")},
                "review": "Manual review required; source preservation and policy behavior are not inferred from exit status.",
@@ -275,8 +281,15 @@ def main():
             failures.append("generated source/home identity changed; cleanup refused")
         try:
             if not temporary_unchanged:
+                raise RuntimeError("cannot inspect builders through a replaced generated home")
+            capture.builders.cleanup()
+        except Exception as error:
+            cleanup_safe = False
+            failures.append(str(error))
+        try:
+            if not temporary_unchanged:
                 raise RuntimeError("cannot safely select native cleanup through a replaced home")
-            if session is not None and capture.unverified_groups:
+            if session is not None and (capture.unverified_groups or not cleanup_safe):
                 capture.run("session-stop-retain-data", session.command("down"))
                 cleanup_safe = False
             elif session is not None:

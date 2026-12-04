@@ -55,7 +55,9 @@ jobs:
           NO_COLOR: "1"
         run: bash .lastgit/ci.sh
       - name: Capture helper syntax
-        run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py")]'
+        run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py", "scripts/capture_children.py")]'
+      - name: Lint the pinned public SDK operator
+        run: cargo clippy --locked --example capture_sdk -- -D warnings
 
   node:
     name: index, search and status on a lastdb dev node
@@ -77,7 +79,7 @@ jobs:
           key: lastseek-neural-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: lastseek-neural-${{ runner.os }}-
       - name: Build LastSeek with the embedding model enabled
-        run: cargo build --locked --release --features neural
+        run: cargo build --locked --release --features neural --bin lastseek --example capture_sdk
       - name: Fetch the LastDB nightly (programs only)
         id: lastdb
         uses: EdgeVector/.github/lastdb-node@9b01d69243aa1dabd02bef12f141fc8230a5a693
@@ -100,6 +102,7 @@ jobs:
         env:
           LASTSEEK_BIN: ${{ github.workspace }}/dist/lastseek
           LASTSEEK_OPERATION_CAPTURE: ${{ runner.temp }}/lastseek-operations
+          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
           CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
           CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
           CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
@@ -111,6 +114,7 @@ jobs:
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'candidate' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
           CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
           CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
           CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
@@ -118,7 +122,13 @@ jobs:
         run: python3 scripts/capture-upgrade.py --phase candidate --output-dir "$RUNNER_TEMP/lastseek-upgrade"
       - name: Stop the node and delete its session
         if: ${{ always() }}
-        run: lastdb dev down --delete
+        run: |
+          if [ -f "$RUNNER_TEMP/lastseek-operations/cleanup-unverified" ]; then
+            lastdb dev down
+            echo 'App builder cleanup is unverified; generated data retained.' >&2
+            exit 1
+          fi
+          lastdb dev down --delete
       - name: Retain native operation captures for manual review
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
@@ -132,6 +142,7 @@ jobs:
 
   signed-dev-install:
     name: lastseek-signed-dev-install
+    # app-ci-rules-ok: signed publication must be accepted main; candidate operations and the same operator remain available on PR branches
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'signed-dev' && github.ref == 'refs/heads/main' }}
     runs-on: macos-15
     timeout-minutes: 20
@@ -147,6 +158,8 @@ jobs:
             ~/.cargo/git
           key: lastseek-native-install-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: lastseek-native-install-${{ runner.os }}-
+      - name: Build the CI owner operator with the existing locked public SDK
+        run: cargo build --locked --release --example capture_sdk
       - name: Verify the accepted source pin
         env:
           EXPECTED_APP_SHA: ${{ inputs.expected_app_sha }}
@@ -167,6 +180,7 @@ jobs:
       - name: Install the accepted DEV listing on a fresh node with its default model location
         env:
           EXPECTED_APP_SHA: ${{ inputs.expected_app_sha }}
+          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
           CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
           CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
           CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}

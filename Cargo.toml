@@ -56,3 +56,9 @@ name = "lastseek"
 path = "src/main.rs"
 test = false
 bench = false
+
+[[example]]
+name = "capture_sdk"
+path = "examples/capture_sdk.rs"
+test = false
+bench = false
