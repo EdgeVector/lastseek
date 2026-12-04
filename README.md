@@ -3,8 +3,8 @@
 Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
 
 An app names itself and the schemas it wants indexed. LastSeek keeps no list
-of its own: a schema no app named is never read and never indexed. Every field
-of a named schema is embedded.
+of its own: a schema no app named is never read and never indexed. Fields of
+a named schema are embedded subject to the owner's field classifications.
 
 ```sh
 lastseek index  --app brain --schema brain/Design --schema brain/Decision
@@ -48,10 +48,21 @@ starts a replacement index while LastDB stays online. A socket failure can be
 retried from the same checkpoint. `lastseek status` reports the list id,
 resumed restarts and completed gap rebuilds for the online store. `search`
 does not rebuild inside the command: a gap starts the same background `index`
-and the answer comes from the index already published, with `stale` set.
+and the answer comes from the index already published, with `stale` set,
+provided current full schema metadata confirms the same projection policy.
+A changed policy starts a rebuild and refuses the old projection. Unavailable
+or incomplete metadata also refuses the search; stale results never bypass a
+policy check. The older `query` command checks current policy for online indexes
+too; an explicitly supplied offline corpus retains its supplied policy.
 
 As a restricted app, LastSeek can read only the schemas on `access.read` in
 `lastdb-app.json`. A request for any other schema is refused by LastDB.
+Full metadata uses `POST /v1/x/databases` with `action: "schemas"` and
+`include_full: true`, through those same read grants. LastSeek does not request
+the `databases` administration extension. Installation runs this actual request
+on the restricted app socket: a node without scoped schema metadata support
+refuses the probe, so the candidate cannot activate. App API version1 alone
+does not establish support for this permission behavior.
 
 The launcher sets `LASTDB_APP` to `lastseek` and `LASTDB_SOCKET_PATH` to the
 app socket. LastSeek then sends `X-LastDB-App: lastseek`. With `LASTDB_APP`
@@ -283,16 +294,19 @@ Online `drain` follows `POST /v1/x/changes`. It is **bounded** (`--max-files`,
 default 2000) and reports `remaining`, because an unbounded catch-up can take
 the machine down. A changed list id or a feed gap rebuilds the index.
 
-Schema owners can opt an entire schema out of semantic indexing by declaring
-an explicit empty `searchable_fields` list. LastSeek treats absence of that
-field as "unspecified", but treats an empty list as "index nothing": upserts
-are suppressed and converted to tombstones so replaying owner records removes
-copies indexed under an older policy.
+Online indexing reads the actual full `field_classifications` metadata. A
+`secret`, `no_index` or `no-index` classification excludes that field from text,
+including when another classification would otherwise include it. Nonempty
+classifications otherwise require `word`; `metadata` alone is excluded.
+Unclassified fields retain the existing default behavior. Missing and malformed policy
+metadata are different: a full schema may omit an empty classification map,
+but an invalid map or a missing requested schema refuses indexing.
 
-Backfill is the owning app feeding its own records: brain and kanban can
-enumerate theirs without a scan because they dual-write the keyed secondaries
-that make enumeration possible. A central backfill would have to guess, for
-every app forever, which of its fields are prose.
+Legacy/offline input can still supply `searchable_fields`: absence leaves the
+field choice unspecified; an empty list indexes nothing and retires old copies
+when the record is replayed. Current LastDB schemas do not emit that property;
+it is not an online schema configuration option. Online policy changes require
+a replacement generation before queries can use the index again.
 
 ## Coverage status reads LastDB, by design
 
@@ -352,21 +366,20 @@ third-party code is listed in `THIRD_PARTY_NOTICES`. The source is public under 
 
 ### Fetching the bge-small-en-v1.5 weights
 
-Neither the weights nor a fetch step ship in this repo. The required
-`ci-required` gate never fetches them. The separate `LastSeek on a LastDB node`
-workflow downloads the pinned model into a CI cache so it can build with
-`--features neural`. To use `LASTSEEK_EMBEDDER=bge` locally, download the five
-files FastEmbed itself would pull from `Xenova/bge-small-en-v1.5` into
-`~/.lastseek/models/bge-small-en-v1.5` (or `$LASTSEEK_MODEL_DIR`):
+The native registry install provisions five SHA256-pinned files from
+`Xenova/bge-small-en-v1.5` after preparing the binary. Preparation asks the
+binary for its runtime-selected directory, downloads only missing files into
+private staging, verifies all hashes, then publishes without replacing existing
+files. A different existing file is preserved and reported as an error. The
+probe checks the same files and actually loads the model. Index directories
+and source records are untouched by provisioning.
+
+An explicit `LASTSEEK_MODEL_DIR` remains authoritative. To prepare an operator
+selected directory from a source checkout, use the same pinned provisioner:
 
 ```bash
-dir="${LASTSEEK_MODEL_DIR:-$HOME/.lastseek/models/bge-small-en-v1.5}"
-mkdir -p "$dir"
-base="https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/main"
-curl -L "$base/onnx/model.onnx" -o "$dir/model.onnx"
-for f in tokenizer.json config.json special_tokens_map.json tokenizer_config.json; do
-  curl -L "$base/$f" -o "$dir/$f"
-done
+python3 scripts/prepare-models.py --directory /absolute/path/to/models/bge-small-en-v1.5
+python3 scripts/prepare-models.py --check
 ```
 
 ## Usage
@@ -397,10 +410,10 @@ bash .lastgit/ci.sh
 The tests are deleted (2026-10-09). The gate runs `cargo fmt`, `cargo clippy
 --lib --bins`, and a build.
 
-The required gate uses default features, not `--all-features`.
-`--all-features` turns on `neural`, which downloads ONNX Runtime at build time
-(contradicting the gate's own weightless contract) and takes about 11.5
-minutes in release. That build belongs to the publish job.
+The source check uses default features. The required node job separately
+builds the feature-complete neural program in CI, prepares its default model,
+and runs the manifest probe and ordinary app operations on a generated node.
+Model and ONNX Runtime downloads are explicit in that job.
 
 ### Artifact release
 
@@ -408,9 +421,27 @@ The installable binary is produced by the `publish` job of
 `.github/workflows/ci-required.yml` on every push to `main`, after
 `ci-required` is green. The job runs `.lastgit/artifact-release.sh` on a macOS
 runner (`cargo build --locked --release --features neural`) through the
-last-stack registry package workflow. The package is described by
+registry package workflow. The package is described by
 `.last-stack/package.json` and contains `dist/lastseek`, `lastseek.app.json`,
-`LICENSE`, and `THIRD_PARTY_NOTICES`. The app registry installs that package
-and links `~/.local/bin/lastseek` at `dist/lastseek`. The build fetches the
-ONNX Runtime binaries but never model weights: the weights are host state.
-The required `ci-required` gate never invokes the slow build.
+`LICENSE`, and `THIRD_PARTY_NOTICES`. Native preparation prefers the verified
+exact-source CI package, with a locked source-build fallback. The native
+command link launches LastSeek through its restricted LastDB context. The build fetches the
+ONNX Runtime binaries but never bundles model weights: installation provisions
+the pinned model as persistent local host state using the runtime resolver.
+
+Release qualification uses the existing `ci-required` workflow's explicit
+`phase=candidate` dispatch for the preserved old-source upgrade, same-owner
+reopen and real classification-maintenance episode. Ordinary current-app
+operations remain required on every PR and main push. The capture records the
+actual baseline artifact identity, checksum and expiry outside Git; a historic
+artifact's expiry does not gate ordinary CI. Review the source-record digests,
+revisions, refusal/rebuild outputs and owned cleanup manually. Public search
+returns keys and scores, so it does not provide direct snippet evidence.
+
+Candidate CI holds next publication. After accepted-source qualification and
+DEV next publication, dispatch `phase=signed-dev` with `expected_app_sha` set
+to that run's full accepted main SHA. The separate `lastseek-signed-dev-install`
+job installs the actual signed DEV listing into a fresh generated home, using
+the default model path and restricted probe. Its success in that exact
+source-matched CI run gates the normal next publisher. Stable promotion
+remains an explicit operator action after manual evidence review.

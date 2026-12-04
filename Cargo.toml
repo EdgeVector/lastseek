@@ -1,7 +1,7 @@
 [package]
 autotests = false
 name = "lastseek"
-version = "0.3.5"
+version = "0.3.6"
 edition = "2021"
 description = "LastSeek — memory-mapped semantic vector search for LastDB, outside Mini"
 license = "Apache-2.0"
@@ -54,5 +54,11 @@ bench = false
 [[bin]]
 name = "lastseek"
 path = "src/main.rs"
+test = false
+bench = false
+
+[[example]]
+name = "capture_sdk"
+path = "examples/capture_sdk.rs"
 test = false
 bench = false

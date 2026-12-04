@@ -1,6 +1,6 @@
 {
   "app_id": "lastseek",
-  "version": "0.3.5",
+  "version": "0.3.6",
   "source": "https://github.com/EdgeVector/lastseek.git",
   "metadata": {
     "display_name": "lastseek",
@@ -1229,8 +1229,7 @@
     ],
     "write": [],
     "extensions": [
-      "changes",
-      "databases"
+      "changes"
     ]
   },
   "outbox_format_version": 1,

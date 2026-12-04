@@ -18,8 +18,8 @@
 //! # Where the table comes from
 //!
 //! The LastDB node's schema catalog — the `schemas` action of the app API.
-//! Each row carries `{descriptive_name, name, identity_hash}`, which is the
-//! whole table this module needs. Refresh it with `lastseek schema-table`.
+//! Each row carries names, an identity hash and field classifications. Online
+//! indexing requires the full metadata reply. Refresh with `lastseek schema-table`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -30,9 +30,8 @@ use crate::LastSeekError;
 
 /// One catalog entry, in the shape the node's schema list serves.
 ///
-/// The response carries far more per entry (field types, classifications,
-/// purpose statements); only these three are deserialized, so a catalog that
-/// grows fields does not break the table.
+/// Names and policy are retained; unrelated metadata may grow without changing
+/// the local projection format.
 #[derive(Debug, Clone, Deserialize)]
 struct CatalogEntry {
     #[serde(default)]
@@ -40,8 +39,8 @@ struct CatalogEntry {
     name: String,
     #[serde(default)]
     identity_hash: Option<String>,
-    /// An absent list leaves indexing unspecified; an empty list opts the
-    /// whole schema out.
+    /// Legacy/offline input: absent leaves indexing unspecified; empty opts out.
+    /// Current LastDB full schema metadata has no searchable_fields producer.
     #[serde(default)]
     searchable_fields: Option<Vec<String>>,
     /// The schema manifest calls this `field_classifications`. Accept the
@@ -228,8 +227,8 @@ impl SchemaTable {
         self.by_name.get(name).map(String::as_str)
     }
 
-    pub(crate) fn index_policy_for_name(&self, name: &str) -> IndexPolicy {
-        self.policies_by_name.get(name).cloned().unwrap_or_default()
+    pub(crate) fn index_policy_for_name(&self, name: &str) -> Option<IndexPolicy> {
+        self.policies_by_name.get(name).cloned()
     }
 
     /// Query-side resolution of one caller-facing scope term.

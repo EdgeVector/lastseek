@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import platform
 import subprocess
+import sys
 import tarfile
 import zipfile
 
@@ -85,12 +86,15 @@ def main():
     app = manifest["app_id"]
     repo = manifest["source"].removeprefix("https://github.com/").removesuffix(".git")
     sha = command(["git", "rev-parse", "HEAD"]).decode().strip()
+    prepared = False
     if platform.system() == "Darwin" and platform.machine() == "arm64":
         try:
-            if package(root, app, repo, sha):
-                return
+            prepared = package(root, app, repo, sha)
         except (OSError, subprocess.SubprocessError, KeyError, ValueError, RuntimeError, zipfile.BadZipFile, tarfile.TarError):
             print("Exact-source CI package unavailable; using the locked source build")
+    if prepared:
+        subprocess.run([sys.executable, "scripts/prepare-models.py"], check=True, timeout=360)
+        return
     args = ["cargo", "build", "--locked", "--release"]
     if app == "lastseek":
         args += ["--features", "neural"]
@@ -99,6 +103,7 @@ def main():
     target.parent.mkdir(exist_ok=True)
     target.write_bytes((root / os.environ.get("CARGO_TARGET_DIR", "target") / "release" / app).read_bytes())
     target.chmod(0o755)
+    subprocess.run([sys.executable, "scripts/prepare-models.py"], check=True, timeout=360)
 
 
 if __name__ == "__main__":

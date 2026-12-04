@@ -30,9 +30,20 @@ pub trait Embedder {
 /// Directory name of the bge-small-en-v1.5 file set, both under
 /// `~/.lastseek/models/` and under the install's `share/lastseek/models/`.
 pub const BGE_MODEL_DIR_NAME: &str = "bge-small-en-v1.5";
+pub const BGE_MODEL_ID: &str = "fastembed/bge-small-en-v1.5";
 
-/// Resolve the bge-small-en-v1.5 model directory. Inputs are injected so the
-/// order is testable without touching the real environment.
+/// One selection shared by installation, the probe and runtime inference.
+pub fn default_model_dir() -> std::path::PathBuf {
+    resolve_model_dir(
+        std::env::var_os("LASTSEEK_MODEL_DIR"),
+        crate::app_data_dir(),
+        std::env::var_os("HOME"),
+        std::env::current_exe().ok(),
+    )
+}
+
+/// Resolve the bge-small-en-v1.5 model directory using the install and runtime
+/// environment, preserving explicit overrides and existing valid locations.
 ///
 /// 1. `LASTSEEK_MODEL_DIR`, when set, wins outright.
 /// 2. `$LASTDB_APP_DATA/models/bge-small-en-v1.5`, when the launcher set that
@@ -48,8 +59,8 @@ pub const BGE_MODEL_DIR_NAME: &str = "bge-small-en-v1.5";
 /// 5. Otherwise the app-data path, or the `$HOME` path, so the load error
 ///    names the default location.
 ///
-/// Not gated on the `neural` feature: the resolution is pure path logic and
-/// the required CI gate (which never builds `neural`) must test it.
+/// Available in default builds too, so preparation can ask the binary for
+/// its model destination before neural inference is needed.
 pub fn resolve_model_dir(
     env_model_dir: Option<std::ffi::OsString>,
     app_data: Option<std::path::PathBuf>,
@@ -109,7 +120,7 @@ pub struct BgeSmallEmbedder {
 
 #[cfg(feature = "neural")]
 impl BgeSmallEmbedder {
-    pub const ID: &'static str = "fastembed/bge-small-en-v1.5";
+    pub const ID: &'static str = BGE_MODEL_ID;
     pub const DIMENSIONS: usize = 384;
 
     /// BGE is asymmetric (Tom 2026-08-07 decision doc): queries need this
@@ -123,12 +134,7 @@ impl BgeSmallEmbedder {
     /// [`resolve_model_dir`] for the order. Never read out of another app's
     /// `node_modules`.
     pub fn default_model_dir() -> std::path::PathBuf {
-        resolve_model_dir(
-            std::env::var_os("LASTSEEK_MODEL_DIR"),
-            crate::app_data_dir(),
-            std::env::var_os("HOME"),
-            std::env::current_exe().ok(),
-        )
+        crate::embed::default_model_dir()
     }
 
     /// Loads `model.onnx` and the tokenizer file set from `model_dir`. See

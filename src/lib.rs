@@ -21,6 +21,14 @@ pub fn live_catalog(
 ) -> Result<(Vec<u8>, String), LastSeekError> {
     live_source::catalog(client)
 }
+
+/// Validate every requested online scope against confirmed full metadata.
+pub fn require_index_schemas(
+    schemas: &[String],
+    table: &schema::SchemaTable,
+) -> Result<(), LastSeekError> {
+    search_catalog::projections(schemas, table).map(|_| ())
+}
 pub mod metrics;
 pub mod online;
 pub mod schema;
@@ -60,12 +68,16 @@ pub enum LastSeekError {
     /// LastDB did not answer: no socket, a broken connection or a server error.
     #[error("online index: {0}")]
     Unreachable(String),
+    #[error("full schema metadata was refused for LastSeek's read grants; use LastDB with scoped schema metadata support, then check the app's read grants: {0}")]
+    SchemaMetadataRefused(#[source] lastdb_app_client::Error),
     #[error("the LastDB change feed has a gap; the online drain can rebuild the index")]
     OnlineFeedGap,
     #[error(
         "the LastDB changes list changed; the saved position is void and the index must be rebuilt"
     )]
     ChangesListReplaced,
+    #[error("indexed schema policy changed; rebuild the index before querying it")]
+    IndexPolicyChanged,
     #[error("io: {0}")]
     Io(#[from] std::io::Error),
     #[error("json: {0}")]

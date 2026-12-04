@@ -60,13 +60,21 @@ impl Block {
     fn error(self) -> LastSeekError {
         match self {
             Self::FeedGap => LastSeekError::OnlineFeedGap,
-            Self::SchemaChanged => invalid("indexed schemas changed; run lastseek rebuild"),
+            Self::SchemaChanged => LastSeekError::IndexPolicyChanged,
             Self::ListChanged => LastSeekError::ChangesListReplaced,
         }
     }
 }
 
 impl Checkpoint {
+    /// Confirm current owner policy before any query can use saved vectors.
+    pub fn require_policy(&self, table: &SchemaTable) -> Result<(), LastSeekError> {
+        if search_catalog::projections(&self.names, table)? != self.projections {
+            return Err(LastSeekError::IndexPolicyChanged);
+        }
+        Ok(())
+    }
+
     pub fn needs_rebuild(&self) -> bool {
         self.needs_rebuild
     }

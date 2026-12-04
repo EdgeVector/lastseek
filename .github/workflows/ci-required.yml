@@ -1,22 +1,20 @@
 # Merge gate and artifact publish for lastseek. Gate of record: GitHub (2026-09-30).
 # `check` runs .lastgit/ci.sh: fmt, clippy and a build with default features
-# (no `neural`: no ONNX Runtime download, no model weights in CI). `ci-required`
+# (no `neural` in this source gate). The native node operation uses the real
+# neural model prepared through the manifest. `ci-required`
 # is the one required check. `publish` runs only on a push to main, after
 # ci-required, and builds the feature-complete darwin-arm64 binary on a macOS
 # runner. Package upload does not update the signed PROD next listing: the
-# owner publishes it from a clean local checkout with plain
-# `lastdb app publish --manifest lastdb-app.json --channel next --env prod` on
-# the primary home. The node's own key signs and its paid ExeMem account owns
-# the listing; there is no key file and nothing is copied to GitHub
-# (decision-2026-12-01-apps-publish-with-the-node-key-and-its-account-dev-and-prod-alike).
-# Check the result with scripts/registry-schema-precheck.py --expect-sha <sha>.
+# separate publish-app workflow qualifies the exact accepted source through
+# a fresh signed DEV installation before its existing PROD-next publisher runs.
+# Stable/local promotion remains the owner's manually reviewed operation.
 #
 # Jobs:
 #   check          fmt, clippy and a default-feature build (.lastgit/ci.sh)
 #   node           the feature-complete program on a real node from `lastdb dev`:
-#                  scripts/app-check.sh writes records and runs index, status,
-#                  search and schema-table; then the manifest's own prepare and
-#                  probe steps run as written (scripts/run-manifest-steps.sh)
+#                  manifest prepare/probe first, then ordinary command captures,
+#                  pinned-source upgrade/reopen and supported policy maintenance
+#   signed-dev-install  explicit accepted-main dispatch: fresh actual DEV install
 #   app-ci-rules   the app CI rules lint, an error for this repo
 #   publish        main only: the registry package (unchanged)
 name: ci-required
@@ -27,9 +25,20 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      phase:
+        description: "Candidate operations, or fresh signed DEV qualification after owner publication"
+        type: choice
+        options: [candidate, signed-dev]
+        default: candidate
+      expected_app_sha:
+        description: "signed-dev only: accepted 40-hex source; must equal this main workflow run"
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   check:
@@ -45,24 +54,21 @@ jobs:
         env:
           NO_COLOR: "1"
         run: bash .lastgit/ci.sh
+      - name: Capture helper syntax
+        run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py", "scripts/capture_children.py")]'
+      - name: Lint the pinned public SDK operator
+        run: cargo clippy --locked --example capture_sdk -- -D warnings
 
   node:
     name: index, search and status on a lastdb dev node
     # LastDB releases only the Apple silicon nightly.
     runs-on: macos-15
-    timeout-minutes: 10
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.phase != 'signed-dev' }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      # The model never changes, so its cache key is its checksum.
-      - name: Cache the embedding model
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/lastseek-model
-          key: bge-small-en-v1.5-828e1496d7fa
-      - name: Fetch and verify the embedding model
-        run: bash scripts/ci-fetch-model.sh "$HOME/.cache/lastseek-model"
       - name: Cache the feature-complete build
         uses: actions/cache@v4
         with:
@@ -73,7 +79,7 @@ jobs:
           key: lastseek-neural-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: lastseek-neural-${{ runner.os }}-
       - name: Build LastSeek with the embedding model enabled
-        run: cargo build --locked --release --features neural
+        run: cargo build --locked --release --features neural --bin lastseek --example capture_sdk
       - name: Fetch the LastDB nightly (programs only)
         id: lastdb
         uses: EdgeVector/.github/lastdb-node@9b01d69243aa1dabd02bef12f141fc8230a5a693
@@ -88,23 +94,109 @@ jobs:
           set -euo pipefail
           lastdb dev up --json
           lastdb dev install owner "$PWD"
-      - name: The real check, as the installed app
-        env:
-          LASTSEEK_BIN: ${{ github.workspace }}/target/release/lastseek
+      - name: Prepare the default model and probe the restricted app as declared
         run: |
           set -euo pipefail
-          export LASTSEEK_MODEL_DIR="$HOME/.cache/lastseek-model"
+          lastdb dev exec --as-app lastseek owner -- bash scripts/run-manifest-steps.sh prepare probe
+      - name: Capture ordinary native app operations
+        env:
+          LASTSEEK_BIN: ${{ github.workspace }}/dist/lastseek
+          LASTSEEK_OPERATION_CAPTURE: ${{ runner.temp }}/lastseek-operations
+          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
+          CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
+          CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
+          CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
+          CAPTURE_LASTDB_SHA256: ${{ steps.lastdb.outputs.sha256 }}
+        run: |
+          set -euo pipefail
           lastdb dev exec --as-app lastseek owner -- bash scripts/app-check.sh
-      - name: The manifest's prepare and probe steps, as written
+      - name: Capture preserved source/index state and actual policy maintenance
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'candidate' }}
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          export LASTSEEK_MODEL_DIR="$HOME/.cache/lastseek-model"
-          lastdb dev exec --as-app lastseek owner -- bash scripts/run-manifest-steps.sh prepare probe
+          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
+          CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
+          CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
+          CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
+          CAPTURE_LASTDB_SHA256: ${{ steps.lastdb.outputs.sha256 }}
+        run: python3 scripts/capture-upgrade.py --phase candidate --output-dir "$RUNNER_TEMP/lastseek-upgrade"
       - name: Stop the node and delete its session
         if: ${{ always() }}
-        run: lastdb dev down --delete
+        run: |
+          if [ -f "$RUNNER_TEMP/lastseek-operations/cleanup-unverified" ]; then
+            lastdb dev down
+            echo 'App builder cleanup is unverified; generated data retained.' >&2
+            exit 1
+          fi
+          lastdb dev down --delete
+      - name: Retain native operation captures for manual review
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lastseek-operations-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/lastseek-operations/
+            ${{ runner.temp }}/lastseek-upgrade/
+          retention-days: 14
+          if-no-files-found: warn
+
+  signed-dev-install:
+    name: lastseek-signed-dev-install
+    # app-ci-rules-ok: signed publication must be accepted main; candidate operations and the same operator remain available on PR branches
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'signed-dev' && github.ref == 'refs/heads/main' }}
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+          key: lastseek-native-install-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: lastseek-native-install-${{ runner.os }}-
+      - name: Build the CI owner operator with the existing locked public SDK
+        run: cargo build --locked --release --example capture_sdk
+      - name: Verify the accepted source pin
+        env:
+          EXPECTED_APP_SHA: ${{ inputs.expected_app_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_APP_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$EXPECTED_APP_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$EXPECTED_APP_SHA"
+      - name: Fetch the newest verified LastDB nightly
+        id: lastdb
+        uses: EdgeVector/.github/lastdb-node@9b01d69243aa1dabd02bef12f141fc8230a5a693
+        with:
+          start: "false"
+      - name: Put the verified native programs on PATH
+        env:
+          LASTDB_BIN: ${{ steps.lastdb.outputs.bin }}
+        run: echo "$LASTDB_BIN" >> "$GITHUB_PATH"
+      - name: Install the accepted DEV listing on a fresh node with its default model location
+        env:
+          EXPECTED_APP_SHA: ${{ inputs.expected_app_sha }}
+          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
+          CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
+          CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
+          CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
+          CAPTURE_LASTDB_SHA256: ${{ steps.lastdb.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          python3 scripts/capture-upgrade.py --phase signed-dev \
+            --expected-app-sha "$EXPECTED_APP_SHA" --output-dir "$RUNNER_TEMP/lastseek-signed-dev"
+      - name: Retain the actual signed-install capture
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lastseek-signed-dev-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/lastseek-signed-dev/
+          retention-days: 14
+          if-no-files-found: warn
 
   app-ci-rules:
     name: app-ci-rules
@@ -119,7 +211,7 @@ jobs:
   ci-required:
     name: ci-required
     if: ${{ always() }}
-    needs: [check, node, app-ci-rules]
+    needs: [check, node, app-ci-rules, signed-dev-install]
     runs-on: ubuntu-24.04
     steps:
       - name: Require every gate job to pass
@@ -127,11 +219,17 @@ jobs:
           CHECK_RESULT: ${{ needs.check.result }}
           NODE_RESULT: ${{ needs.node.result }}
           RULES_RESULT: ${{ needs.app-ci-rules.result }}
+          SIGNED_RESULT: ${{ needs.signed-dev-install.result }}
+          PHASE: ${{ github.event_name == 'workflow_dispatch' && inputs.phase || 'candidate' }}
         run: |
           echo "check=$CHECK_RESULT node=$NODE_RESULT app-ci-rules=$RULES_RESULT"
           test "$CHECK_RESULT" = "success"
-          test "$NODE_RESULT" = "success"
           test "$RULES_RESULT" = "success"
+          if [ "$PHASE" = signed-dev ]; then
+            test "$SIGNED_RESULT" = success
+          else
+            test "$NODE_RESULT" = success
+          fi
 
   publish:
     name: publish
