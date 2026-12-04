@@ -186,8 +186,20 @@ pub(crate) fn lastdb(error: ClientError) -> LastSeekError {
 /// The node's schema catalog as the JSON `{"schemas": [...]}` that
 /// `SchemaTable::from_catalog_json` reads, and where it came from.
 pub(crate) fn catalog(client: &Client) -> Result<(Vec<u8>, String), LastSeekError> {
-    let schemas = retry_busy(Retry::default(), || client.list_schemas()).map_err(lastdb)?;
-    let entries: Vec<&Value> = schemas.iter().map(|schema| &schema.entry).collect();
+    // The lightweight list omits `searchable_fields` and
+    // `field_classifications`. Online ingestion must retain those owner
+    // policies, so request the full schema definitions through the app socket.
+    let catalog = retry_busy(Retry::default(), || {
+        client.databases(&serde_json::json!({
+            "action": "schemas",
+            "include_full": true,
+        }))
+    })
+    .map_err(lastdb)?;
+    let entries = catalog
+        .get("schemas")
+        .and_then(Value::as_array)
+        .ok_or_else(|| invalid("schema catalog reply has no schemas list"))?;
     let bytes = serde_json::to_vec(&serde_json::json!({ "schemas": entries }))?;
     Ok((
         bytes,
