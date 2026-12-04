@@ -193,7 +193,10 @@ pub(crate) fn catalog(client: &Client) -> Result<(Vec<u8>, String), LastSeekErro
         // convenience function requests only lightweight metadata.
         client.databases(&serde_json::json!({"action": "schemas", "include_full": true}))
     })
-    .map_err(lastdb)?;
+    .map_err(|error| match error.api() {
+        Some(api) if api.status == 403 => LastSeekError::SchemaMetadataRefused(error),
+        _ => lastdb(error),
+    })?;
     if catalog.get("ok") != Some(&Value::Bool(true))
         || catalog.get("full_included") != Some(&Value::Bool(true))
     {

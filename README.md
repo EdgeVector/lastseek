@@ -410,10 +410,10 @@ bash .lastgit/ci.sh
 The tests are deleted (2026-10-09). The gate runs `cargo fmt`, `cargo clippy
 --lib --bins`, and a build.
 
-The required gate uses default features, not `--all-features`.
-`--all-features` turns on `neural`, which downloads ONNX Runtime at build time
-(contradicting the gate's own weightless contract) and takes about 11.5
-minutes in release. That build belongs to the publish job.
+The source check uses default features. The required node job separately
+builds the feature-complete neural program in CI, prepares its default model,
+and runs the manifest probe and ordinary app operations on a generated node.
+Model and ONNX Runtime downloads are explicit in that job.
 
 ### Artifact release
 
@@ -423,8 +423,25 @@ The installable binary is produced by the `publish` job of
 runner (`cargo build --locked --release --features neural`) through the
 registry package workflow. The package is described by
 `.last-stack/package.json` and contains `dist/lastseek`, `lastseek.app.json`,
-`LICENSE`, and `THIRD_PARTY_NOTICES`. The app registry installs that package
-and links `~/.local/bin/lastseek` at `dist/lastseek`. The build fetches the
+`LICENSE`, and `THIRD_PARTY_NOTICES`. Native preparation prefers the verified
+exact-source CI package, with a locked source-build fallback. The native
+command link launches LastSeek through its restricted LastDB context. The build fetches the
 ONNX Runtime binaries but never bundles model weights: installation provisions
 the pinned model as persistent local host state using the runtime resolver.
-The required `ci-required` gate never invokes the slow build.
+
+Release qualification uses the existing `ci-required` workflow's explicit
+`phase=candidate` dispatch for the preserved old-source upgrade, same-owner
+reopen and real classification-maintenance episode. Ordinary current-app
+operations remain required on every PR and main push. The capture records the
+actual baseline artifact identity, checksum and expiry outside Git; a historic
+artifact's expiry does not gate ordinary CI. Review the source-record digests,
+revisions, refusal/rebuild outputs and owned cleanup manually. Public search
+returns keys and scores, so it does not provide direct snippet evidence.
+
+Candidate CI holds next publication. After accepted-source qualification and
+DEV next publication, dispatch `phase=signed-dev` with `expected_app_sha` set
+to that run's full accepted main SHA. The separate `lastseek-signed-dev-install`
+job installs the actual signed DEV listing into a fresh generated home, using
+the default model path and restricted probe. Its success in that exact
+source-matched CI run gates the normal next publisher. Stable promotion
+remains an explicit operator action after manual evidence review.

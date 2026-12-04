@@ -68,6 +68,8 @@ pub enum LastSeekError {
     /// LastDB did not answer: no socket, a broken connection or a server error.
     #[error("online index: {0}")]
     Unreachable(String),
+    #[error("full schema metadata was refused for LastSeek's read grants; use LastDB with scoped schema metadata support, then check the app's read grants: {0}")]
+    SchemaMetadataRefused(#[source] lastdb_app_client::Error),
     #[error("the LastDB change feed has a gap; the online drain can rebuild the index")]
     OnlineFeedGap,
     #[error(
