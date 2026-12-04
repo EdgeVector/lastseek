@@ -2,6 +2,8 @@
 
 LastSeek remains experimental at 0.x. Its index lifecycle, model/configuration choices and machine-readable result envelopes are not yet a reviewed 1.0 compatibility commitment. Promotion requires the review and upgrade evidence in the [common LastDB app versioning policy](https://github.com/EdgeVector/lastdb/blob/main/docs/app-versioning.md).
 
+A `stable` registry channel is a distribution lane. It does not change the app's declared stability or compatibility promise.
+
 ## Supported public surface
 
 The current surface includes the documented `index`, `search`, `status`, `rebuild`, `query` and `drain` commands, their options, exit behavior and JSON output. Preserve the configured app index directory under `LASTSEEK_HOME` and the distinction between a ready, building, absent, failed or rebuild-required index.
