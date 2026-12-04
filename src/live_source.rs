@@ -37,6 +37,10 @@ pub(crate) struct SourceIdentity {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Projection {
     pub identity: String,
+    #[serde(default)]
+    pub searchable_fields: Option<Vec<String>>,
+    #[serde(default)]
+    pub classifications: Option<BTreeMap<String, Vec<String>>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize)]

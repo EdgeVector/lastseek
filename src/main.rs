@@ -302,7 +302,7 @@ fn run() -> Result<(), LastSeekError> {
 
     let root = home(&args);
     if cmd == "rebuild" {
-        let table = load_schema_table(&args);
+        let (table, _) = fetch_schema_table_from_node(&args)?;
         let client = lastdb_client(&args)?;
         let mut embedder = embedder_for("fastembed/bge-small-en-v1.5")?;
         if embedder.id() != "fastembed/bge-small-en-v1.5" {
@@ -670,7 +670,7 @@ fn run() -> Result<(), LastSeekError> {
         "drain" => {
             let max = parse_flag::<usize>(&args, "--max-files")?
                 .unwrap_or(lastseek::ingest::DEFAULT_MAX_FILES);
-            let table = load_schema_table(&args);
+            let (table, _) = fetch_schema_table_from_node(&args)?;
             if let Some(checkpoint) = checkpoint {
                 if max == 0 {
                     return Err(LastSeekError::Online("--max-files must be positive".into()));
