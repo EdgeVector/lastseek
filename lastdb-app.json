@@ -1229,7 +1229,8 @@
     ],
     "write": [],
     "extensions": [
-      "changes"
+      "changes",
+      "databases"
     ]
   },
   "outbox_format_version": 1,

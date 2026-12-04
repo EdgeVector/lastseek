@@ -145,10 +145,9 @@ echo "ok  search after delete: tides is gone"
 wait_ready
 expect "status after changes: records" "$(jq -r '.records' "$scratch/status.json")" "3"
 
-# schema-table and status --coverage are operator commands. They read the node
-# catalog, and the app grant does not include the `databases` extension, so an
-# operator runs them as the owner (the app variables unset): LastSeek then finds
-# the owner socket of LASTDB_HOME by itself.
+# schema-table and status --coverage are operator commands. Run them as the
+# owner (the app variables unset), so LastSeek finds the owner socket of
+# LASTDB_HOME by itself.
 owner "$LASTSEEK_BIN" schema-table --table "$scratch/table.json" > "$scratch/schema-table.out"
 expect "schema-table: knows the named schema" \
   "$(jq -r --arg n "$named" '.by_name | has($n)' "$scratch/table.json")" "true"
