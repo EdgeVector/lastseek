@@ -8,95 +8,31 @@ on:
   workflow_dispatch:
     inputs:
       channel:
-        description: "Registry channel to publish to"
+        description: "Target track: auto (next then Homebrew-qualified stable), next, or stable"
+        required: true
         type: choice
-        options: [next, stable]
-        default: next
+        options: [auto, next, stable]
+        default: auto
       skip_if_unchanged:
-        description: "Skip when the manifest version is already listed on the target channel"
+        description: "Skip a channel when the manifest version is already listed on it"
+        required: false
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
   checks: read
+  actions: read
 
 concurrency:
   group: publish-app-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  qualification:
-    name: Qualify the signed DEV installation
-    # app-ci-rules-ok: publication qualification requires accepted main; candidate app operations remain available on PR branches
-    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: read
-      contents: read
-    outputs:
-      publish: ${{ steps.qualified.outputs.publish }}
-    steps:
-      - name: Require the exact source's signed DEV job before next publication
-        id: qualified
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          EVENT_NAME: ${{ github.event_name }}
-          SOURCE_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          TRIGGER_RUN: ${{ github.event.workflow_run.id }}
-          CHANNEL: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'next' }}
-        run: |
-          set -euo pipefail
-          if [ "$EVENT_NAME" = workflow_dispatch ] && [ "$CHANNEL" = stable ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-            echo "Stable promotion retains its explicit operator dispatch and required source check." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if ! [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            echo "Invalid source revision" >&2
-            exit 1
-          fi
-          if [ "$EVENT_NAME" = workflow_run ]; then
-            run_id="$TRIGGER_RUN"
-          else
-            run_id="$(gh api "repos/$GH_REPO/actions/workflows/ci-required.yml/runs?branch=main&head_sha=$SOURCE_SHA&event=workflow_dispatch&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
-          fi
-          if ! [[ "$run_id" =~ ^[0-9]+$ ]]; then
-            echo "No successful source-matched ci-required dispatch qualifies next publication" >&2
-            exit 1
-          fi
-          run="$(gh api "repos/$GH_REPO/actions/runs/$run_id")"
-          jq -e --arg sha "$SOURCE_SHA" --arg repo "$GH_REPO" '
-            .path == ".github/workflows/ci-required.yml"
-            and .head_sha == $sha and .head_branch == "main"
-            and .repository.full_name == $repo and .head_repository.full_name == $repo
-            and (.event == "push" or .event == "workflow_dispatch")
-            and .status == "completed" and .conclusion == "success"
-          ' <<< "$run" >/dev/null
-          signed="$(gh api --paginate "repos/$GH_REPO/actions/runs/$run_id/jobs?filter=latest&per_page=100" --jq '.jobs[] | select(.name == "lastseek-signed-dev-install") | {id, status, conclusion}')"
-          count="$(jq -s 'length' <<< "$signed")"
-          if [ "$count" -gt 1 ]; then
-            echo "Signed DEV job is ambiguous" >&2
-            exit 1
-          fi
-          if [ "$count" -eq 1 ] && jq -e '.status == "completed" and .conclusion == "success"' <<< "$signed" >/dev/null; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-            echo "Next publication qualified by ci-required run $run_id at $SOURCE_SHA and its successful lastseek-signed-dev-install job." >> "$GITHUB_STEP_SUMMARY"
-          elif [ "$EVENT_NAME" = workflow_dispatch ]; then
-            echo "Run the signed-dev ci-required phase for this exact source before next publication" >&2
-            exit 1
-          else
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "Next publication held: ci-required run $run_id at $SOURCE_SHA did not run a successful lastseek-signed-dev-install job. Candidate CI does not publish." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-  publish:
-    name: Publish to LastDB app registry
-    needs: [qualification]
-    # app-ci-rules-ok: next requires the exact CI run's real signed DEV installation; stable remains an explicit operator promotion
-    if: ${{ needs.qualification.outputs.publish == 'true' }}
+  publish-next:
+    name: Publish to next
+    # app-ci-rules-ok: registry publish runs only from protected main after compatibility CI passes
+    if: ${{ (github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'auto' || inputs.channel == 'next')) }}
     runs-on: macos-15
     timeout-minutes: 10
     steps:
@@ -104,9 +40,29 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
           persist-credentials: false
-      - uses: EdgeVector/.github/app-publish@62d8bea3b769b4913197b4b993509bbee2deeca8
+      - uses: EdgeVector/.github/app-publish@f43b89d777e430813d42982cb4dcf8dfa1a176b6
         with:
-          channel: ${{ github.event_name == 'workflow_dispatch' && inputs.channel || 'next' }}
+          channel: next
+          publish-key: ${{ secrets.LASTDB_PUBLISH_KEY }}
+          skip-if-unchanged: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.skip_if_unchanged) || 'true' }}
+          require-main-tip: ${{ github.event_name == 'workflow_run' && 'true' || 'false' }}
+          require-check-name: ${{ github.event_name == 'workflow_dispatch' && 'ci-required' || '' }}
+
+  promote-stable:
+    name: Qualify on Homebrew stable and promote
+    needs: publish-next
+    # app-ci-rules-ok: stable promotion runs only from protected main after publish-next succeeds or on explicit stable dispatch
+    if: ${{ always() && ((github.event_name == 'workflow_run' && github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main' && needs.publish-next.result == 'success') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'stable' || (inputs.channel == 'auto' && needs.publish-next.result == 'success')))) }}
+    runs-on: macos-15
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: EdgeVector/.github/app-promote-stable@f43b89d777e430813d42982cb4dcf8dfa1a176b6
+        with:
           publish-key: ${{ secrets.LASTDB_PUBLISH_KEY }}
           skip-if-unchanged: ${{ github.event_name == 'workflow_dispatch' && format('{0}', inputs.skip_if_unchanged) || 'true' }}
           require-main-tip: ${{ github.event_name == 'workflow_run' && 'true' || 'false' }}
