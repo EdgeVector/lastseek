@@ -12,13 +12,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+from pathlib import Path
 import subprocess
 import sys
 import urllib.request
 
-PROD_INDEX = (
-    "https://lastdb-app-registry-prod-152335099025.s3.us-east-1.amazonaws.com/v1/lists"
-)
 CHANNEL = "next"
 API = 1
 APP = "lastseek"
@@ -37,8 +36,35 @@ BRAIN_SCHEMAS = (
 )
 
 
-def fetch_list(channel: str, api: int) -> dict:
-    url = f"{PROD_INDEX}/{channel}/api/{api}.json"
+def resolve_index_url(explicit_url: str | None) -> str:
+    """Resolve the PROD registry index URL without hardcoding account-specific S3 buckets."""
+    if explicit_url and explicit_url.strip():
+        return explicit_url.strip().rstrip("/")
+    env_url = os.environ.get("LASTDB_REGISTRY_INDEX_URL", "").strip()
+    if env_url:
+        return env_url.rstrip("/")
+    lastdb_source = os.environ.get("LASTDB_SOURCE", "").strip()
+    if lastdb_source:
+        env_path = Path(lastdb_source) / "lastdb_node" / "environments.json"
+        if not env_path.is_file():
+            raise SystemExit(f"LASTDB_SOURCE environments.json not found: {env_path}")
+        env_doc = json.loads(env_path.read_text(encoding="utf-8"))
+        prod_url = (
+            (env_doc.get("environments") or {}).get("prod") or {}
+        ).get("registry_index", "")
+        if isinstance(prod_url, str) and prod_url.strip():
+            return prod_url.strip().rstrip("/")
+        raise SystemExit(
+            f"environments.prod.registry_index missing in {env_path}"
+        )
+    raise SystemExit(
+        "Registry index URL required: pass --index-url, set LASTDB_REGISTRY_INDEX_URL, "
+        "or set LASTDB_SOURCE to a LastDB checkout with lastdb_node/environments.json"
+    )
+
+
+def fetch_list(index_url: str, channel: str, api: int) -> dict:
+    url = f"{index_url}/{channel}/api/{api}.json"
     with urllib.request.urlopen(url, timeout=30) as response:
         raw = response.read(2 * 1024 * 1024 + 1)
     if len(raw) > 2 * 1024 * 1024:
@@ -68,6 +94,10 @@ def manifest_at(sha: str) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
+        "--index-url",
+        help="registry index base URL (or set LASTDB_REGISTRY_INDEX_URL or LASTDB_SOURCE)",
+    )
+    parser.add_argument(
         "--expect-sha",
         help="listed sha must equal this full commit (after a publish of this SHA)",
     )
@@ -77,7 +107,8 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    listing = fetch_list(CHANNEL, API)
+    index_url = resolve_index_url(args.index_url)
+    listing = fetch_list(index_url, CHANNEL, API)
     lastseek = entry_for(listing, APP)
     brain = entry_for(listing, "brain")
     sha = lastseek.get("sha") or ""
