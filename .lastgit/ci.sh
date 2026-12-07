@@ -47,7 +47,7 @@ bash -n .lastgit/ci.sh
 bash -n .lastgit/artifact-release.sh
 
 # The feature-complete binary is built only by the separate `publish` job of
-# ci-required.yml (macOS runner, last-stack registry-app-package). That job
+# ci-required.yml (macOS runner). That job
 # reads .last-stack/package.json. A context key would drop the entry, so this
 # gate proves the one darwin-arm64 package is present and has no context.
 jq -e '

@@ -16,7 +16,7 @@
 #                  pinned-source upgrade/reopen and supported policy maintenance
 #   signed-dev-install  explicit accepted-main dispatch: fresh actual DEV install
 #   app-ci-rules   the app CI rules lint, an error for this repo
-#   publish        main only: the registry package (unchanged)
+#   publish        main only: build and upload the registry package
 name: ci-required
 
 on:
@@ -55,7 +55,7 @@ jobs:
           NO_COLOR: "1"
         run: bash .lastgit/ci.sh
       - name: Capture helper syntax
-        run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py", "scripts/capture_children.py")]'
+        run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py", "scripts/capture_children.py", "scripts/registry-package-build.py")]'
       - name: Lint the pinned public SDK operator
         run: cargo clippy --locked --example capture_sdk -- -D warnings
 
@@ -238,10 +238,31 @@ jobs:
     if: ${{ always() && needs.ci-required.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
-    uses: EdgeVector/last-stack/.github/workflows/registry-app-package.yml@main
-    with:
-      runs-on: macos-latest
-      # cargo build --features neural (downloads ONNX Runtime binaries, never model
-      # weights), then the release script's own smoke checks (--help, --version).
-      build-command: "bash .lastgit/artifact-release.sh"
-      config: .last-stack/package.json
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout the repo at the pushed commit
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Build
+        # cargo build --features neural (downloads ONNX Runtime binaries, never model
+        # weights), then the release script's own smoke checks (--help, --version).
+        run: bash -euo pipefail -c "bash .lastgit/artifact-release.sh"
+
+      - name: Pack the declared paths
+        env:
+          ARTIFACT_CONFIG: .last-stack/package.json
+        run: |
+          python3 scripts/registry-package-build.py \
+            --repo "$GITHUB_REPOSITORY" --oid "$GITHUB_SHA" \
+            --config "$ARTIFACT_CONFIG" --out "$RUNNER_TEMP/registry-package"
+
+      - name: Upload the artifact (named by commit; tree oid is in provenance.json)
+        uses: actions/upload-artifact@v4
+        with:
+          name: registry-package-${{ github.sha }}
+          path: ${{ runner.temp }}/registry-package
+          retention-days: 30
+          if-no-files-found: error
