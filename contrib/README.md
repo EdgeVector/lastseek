@@ -54,7 +54,7 @@ node, so it is done knowingly:
 cp contrib/lastseek-drain-tick "$HOME/.lastseek/bin/lastseek-drain-tick"
 chmod +x "$HOME/.lastseek/bin/lastseek-drain-tick"
 
-sed "s|/Users/tomtang|$HOME|g" contrib/com.edgevector.lastseek-drain.plist \
+sed "s|__HOME__|$HOME|g" contrib/com.edgevector.lastseek-drain.plist \
   > "$HOME/Library/LaunchAgents/com.edgevector.lastseek-drain.plist"
 launchctl unload "$HOME/Library/LaunchAgents/com.edgevector.lastseek-drain.plist"
 launchctl load   "$HOME/Library/LaunchAgents/com.edgevector.lastseek-drain.plist"

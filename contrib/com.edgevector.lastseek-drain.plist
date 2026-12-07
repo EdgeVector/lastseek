@@ -31,9 +31,9 @@
   <!-- The tick logs its own outcome; launchd's stdio only needs to catch a
        failure to start at all. -->
   <key>StandardOutPath</key>
-  <string>/Users/tomtang/.lastseek/launchd.log</string>
+  <string>__HOME__/.lastseek/launchd.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/tomtang/.lastseek/launchd.log</string>
+  <string>__HOME__/.lastseek/launchd.log</string>
 
   <!--
     NOT `Background`, and this is measured rather than preferred.
