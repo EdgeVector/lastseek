@@ -432,7 +432,9 @@ the pinned model as persistent local host state using the runtime resolver.
 Release qualification uses the existing `ci-required` workflow's explicit
 `phase=candidate` dispatch for the preserved old-source upgrade, same-owner
 reopen and real classification-maintenance episode. Ordinary current-app
-operations remain required on every PR and main push. The capture records the
+operations remain required on every PR and main push. They run on the newest
+stable LastDB release, which is the gate, and on the newest LastDB nightly,
+which is a warning that does not block a merge. The capture records the
 actual baseline artifact identity, checksum and expiry outside Git; a historic
 artifact's expiry does not gate ordinary CI. Review the source-record digests,
 revisions, refusal/rebuild outputs and owned cleanup manually. Public search

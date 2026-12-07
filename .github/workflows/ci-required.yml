@@ -9,12 +9,22 @@
 # a fresh signed DEV installation before its existing PROD-next publisher runs.
 # Stable/local promotion remains the owner's manually reviewed operation.
 #
+# Which LastDB (Tom, 2026-12-07): LastDB keeps the app contract and proves it on
+# every build. This app proves itself on a released LastDB, here. The two jobs
+# that run the app on a node (`node`, `signed-dev-install`) run on the newest
+# stable release and on the newest nightly. The stable leg is the gate. The
+# nightly leg is a warning: a failure there does not fail `ci-required` and
+# does not block a merge. `publish` takes nothing from either leg. This app
+# does not build LastDB and has no scheduled run for LastDB changes.
+#
 # Jobs:
 #   check          fmt, clippy and a default-feature build (.lastgit/ci.sh)
 #   node           the feature-complete program on a real node from `lastdb dev`:
 #                  manifest prepare/probe first, then ordinary command captures,
-#                  pinned-source upgrade/reopen and supported policy maintenance
-#   signed-dev-install  explicit accepted-main dispatch: fresh actual DEV install
+#                  pinned-source upgrade/reopen and supported policy maintenance.
+#                  Stable LastDB (gate) and nightly LastDB (warning)
+#   signed-dev-install  explicit accepted-main dispatch: fresh actual DEV install.
+#                  Stable LastDB (gate) and nightly LastDB (warning)
 #   app-ci-rules   the app CI rules lint, an error for this repo
 #   publish        main only: build and upload the registry package
 name: ci-required
@@ -60,8 +70,14 @@ jobs:
         run: cargo clippy --locked --example capture_sdk -- -D warnings
 
   node:
-    name: index, search and status on a lastdb dev node
-    # LastDB releases only the Apple silicon nightly.
+    name: index, search and status on LastDB ${{ matrix.lastdb }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lastdb: [stable, nightly]
+    # The stable LastDB is the gate. The nightly is a warning.
+    continue-on-error: ${{ matrix.lastdb == 'nightly' }}
+    # LastDB releases only the Apple silicon build.
     runs-on: macos-15
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.phase != 'signed-dev' }}
     timeout-minutes: 20
@@ -80,10 +96,11 @@ jobs:
           restore-keys: lastseek-neural-${{ runner.os }}-
       - name: Build LastSeek with the embedding model enabled
         run: cargo build --locked --release --features neural --bin lastseek --example capture_sdk
-      - name: Fetch the LastDB nightly (programs only)
+      - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }} (programs only)
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@9b01d69243aa1dabd02bef12f141fc8230a5a693
+        uses: EdgeVector/.github/lastdb-node@4f077922ba4692c03e53a440dffd2ed294f39bf8
         with:
+          channel: ${{ matrix.lastdb }}
           start: "false"
       - name: Put lastdb on PATH
         env:
@@ -133,15 +150,40 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: lastseek-operations-${{ github.run_id }}-${{ github.run_attempt }}
+          name: lastseek-operations-${{ matrix.lastdb }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/lastseek-operations/
             ${{ runner.temp }}/lastseek-upgrade/
           retention-days: 14
           if-no-files-found: warn
+      - name: Say which LastDB ran
+        if: ${{ always() }}
+        env:
+          LASTDB_CHANNEL: ${{ matrix.lastdb }}
+          LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
+          LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
+          JOB_RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "## LastSeek native operations on LastDB $LASTDB_CHANNEL"
+            echo
+            echo "App \`$GITHUB_SHA\` on LastDB $LASTDB_CHANNEL \`${LASTDB_VERSION:-not fetched}\` (\`${LASTDB_REVISION:-not fetched}\`), a fresh \`lastdb dev\` node: $JOB_RESULT."
+            echo "Stable is the gate. The nightly is a warning."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Warn when the nightly breaks this app
+        if: ${{ failure() && matrix.lastdb == 'nightly' }}
+        run: |
+          echo "::warning title=LastDB nightly::LastSeek does not pass on the newest LastDB nightly. This does not block. If the stable job passes, report the behavior LastSeek relies on to EdgeVector/lastdb, so it joins the app contract."
 
   signed-dev-install:
-    name: lastseek-signed-dev-install
+    name: lastseek-signed-dev-install on LastDB ${{ matrix.lastdb }}
+    strategy:
+      fail-fast: false
+      matrix:
+        lastdb: [stable, nightly]
+    # The stable LastDB is the gate. The nightly is a warning. The job only reads
+    # the signed DEV listing and installs it on its own fresh node; it publishes nothing.
+    continue-on-error: ${{ matrix.lastdb == 'nightly' }}
     # app-ci-rules-ok: signed publication must be accepted main; candidate operations and the same operator remain available on PR branches
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'signed-dev' && github.ref == 'refs/heads/main' }}
     runs-on: macos-15
@@ -168,10 +210,11 @@ jobs:
           [[ "$EXPECTED_APP_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$EXPECTED_APP_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$EXPECTED_APP_SHA"
-      - name: Fetch the newest verified LastDB nightly
+      - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }} (programs only)
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@9b01d69243aa1dabd02bef12f141fc8230a5a693
+        uses: EdgeVector/.github/lastdb-node@4f077922ba4692c03e53a440dffd2ed294f39bf8
         with:
+          channel: ${{ matrix.lastdb }}
           start: "false"
       - name: Put the verified native programs on PATH
         env:
@@ -193,10 +236,28 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: lastseek-signed-dev-${{ github.run_id }}-${{ github.run_attempt }}
+          name: lastseek-signed-dev-${{ matrix.lastdb }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: ${{ runner.temp }}/lastseek-signed-dev/
           retention-days: 14
           if-no-files-found: warn
+      - name: Say which LastDB ran
+        if: ${{ always() }}
+        env:
+          LASTDB_CHANNEL: ${{ matrix.lastdb }}
+          LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
+          LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
+          JOB_RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "## LastSeek signed DEV install on LastDB $LASTDB_CHANNEL"
+            echo
+            echo "App \`$GITHUB_SHA\` on LastDB $LASTDB_CHANNEL \`${LASTDB_VERSION:-not fetched}\` (\`${LASTDB_REVISION:-not fetched}\`), a fresh \`lastdb dev\` node: $JOB_RESULT."
+            echo "Stable is the gate. The nightly is a warning."
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Warn when the nightly breaks this app
+        if: ${{ failure() && matrix.lastdb == 'nightly' }}
+        run: |
+          echo "::warning title=LastDB nightly::The signed DEV install of LastSeek does not pass on the newest LastDB nightly. This does not block. If the stable job passes, report the behavior LastSeek relies on to EdgeVector/lastdb, so it joins the app contract."
 
   app-ci-rules:
     name: app-ci-rules
@@ -214,6 +275,8 @@ jobs:
     needs: [check, node, app-ci-rules, signed-dev-install]
     runs-on: ubuntu-24.04
     steps:
+      # A matrix job with continue-on-error on its nightly leg reports success
+      # here when only that leg fails: the stable leg decides.
       - name: Require every gate job to pass
         env:
           CHECK_RESULT: ${{ needs.check.result }}
@@ -222,7 +285,7 @@ jobs:
           SIGNED_RESULT: ${{ needs.signed-dev-install.result }}
           PHASE: ${{ github.event_name == 'workflow_dispatch' && inputs.phase || 'candidate' }}
         run: |
-          echo "check=$CHECK_RESULT node=$NODE_RESULT app-ci-rules=$RULES_RESULT"
+          echo "phase=$PHASE check=$CHECK_RESULT node=$NODE_RESULT signed-dev-install=$SIGNED_RESULT app-ci-rules=$RULES_RESULT"
           test "$CHECK_RESULT" = "success"
           test "$RULES_RESULT" = "success"
           if [ "$PHASE" = signed-dev ]; then
