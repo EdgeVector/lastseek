@@ -53,7 +53,7 @@ class Session:
         for key in list(capture.environment):
             if key.startswith(("LASTDB_", "FOLDDB_", "LASTSEEK_")):
                 capture.environment.pop(key)
-        capture.environment.update(HOME=str(home), "dev", LASTSEEK_EMBEDDER=LASTDB_CLOUD_ENV="dev", EXEMEM_ENV="dev", LASTSEEK_EMBEDDER="dev", LASTSEEK_EMBEDDER="bge")
+        capture.environment.update(HOME=str(home), LASTDB_CLOUD_ENV="dev", EXEMEM_ENV="dev", LASTSEEK_EMBEDDER="bge")
         self.home = home
 
     def command(self, *args):
