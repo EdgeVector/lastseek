@@ -1,6 +1,16 @@
 {
   "app_id": "lastseek",
-  "version": "0.3.7",
+  "version": "0.3.8",
+  "skills": {
+    "lastseek-search-records": {
+      "path": "skills/lastseek-search-records/SKILL.md",
+      "description": "Run LastSeek semantic search within an app's index and hydrate the ranked LastDB record keys."
+    },
+    "lastseek-manage-index": {
+      "path": "skills/lastseek-manage-index/SKILL.md",
+      "description": "Create, inspect, and recover the LastSeek index for an app's declared schema set."
+    }
+  },
   "source": "https://github.com/EdgeVector/lastseek.git",
   "metadata": {
     "display_name": "lastseek",
