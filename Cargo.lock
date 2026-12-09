@@ -509,9 +509,9 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "lastdb_app_client"
-version = "0.26.0"
+version = "0.28.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "88003aad7e58d19be2a35575ff68d64a97664d7089c6386bc4996441acf7a77d"
+checksum = "47cfb98b6b71a830d1038a864cf02766f584f979286d5c77d1751dd2d1234cba"
 dependencies = [
  "serde",
  "serde_json",
