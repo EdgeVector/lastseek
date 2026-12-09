@@ -404,7 +404,7 @@ transformers.js startup, and `ort` does not have it.
 ## Development
 
 ```bash
-bash .lastgit/ci.sh
+bash scripts/ci.sh
 ```
 
 The tests are deleted (2026-10-09). The gate runs `cargo fmt`, `cargo clippy
@@ -419,10 +419,10 @@ Model and ONNX Runtime downloads are explicit in that job.
 
 The installable binary is produced by the `publish` job of
 `.github/workflows/ci-required.yml` on every push to `main`, after
-`ci-required` is green. The job runs `.lastgit/artifact-release.sh` on a macOS
+`ci-required` is green. The job runs `scripts/artifact-release.sh` on a macOS
 runner (`cargo build --locked --release --features neural`) through the
 registry package workflow. The package is described by
-`.last-stack/package.json` and contains `dist/lastseek`, `lastseek.app.json`,
+`scripts/artifact-package.json` and contains `dist/lastseek`, `lastseek.app.json`,
 `LICENSE`, and `THIRD_PARTY_NOTICES`. Native preparation prefers the verified
 exact-source CI package, with a locked source-build fallback. The native
 command link launches LastSeek through its restricted LastDB context. The build fetches the

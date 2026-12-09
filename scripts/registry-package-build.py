@@ -139,7 +139,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--repo", required=True, help="OWNER/NAME of the source repo")
     ap.add_argument("--root", default=".", help="checkout root (default .)")
-    ap.add_argument("--config", default=".last-stack/package.json", help="artifact declaration, relative to --root")
+    ap.add_argument("--config", default="scripts/artifact-package.json", help="artifact declaration, relative to --root")
     ap.add_argument("--out", required=True, help="output directory")
     ap.add_argument("--oid", help="commit oid (default: HEAD of --root)")
     ap.add_argument("--context", default="ci-required", help="build entries whose context is unset or equals this")

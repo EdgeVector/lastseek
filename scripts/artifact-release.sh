@@ -9,11 +9,6 @@ cd "$(dirname "$0")/.."
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 command -v cargo >/dev/null
 
-if [ "${LASTGIT_CI_CONTEXT:-artifact-release}" != "artifact-release" ]; then
-  echo "artifact-release.sh must run as the artifact-release LastGit context" >&2
-  exit 2
-fi
-
 cargo build --locked --release --features neural
 
 # Ask cargo where it put the binary instead of assuming `target/`.
@@ -36,7 +31,7 @@ test -x "$built" || {
   exit 1
 }
 
-# `dist/` is what .last-stack/package.json publishes, and it is always
+# `dist/` is what scripts/artifact-package.json publishes, and it is always
 # repo-relative regardless of where cargo built.
 mkdir -p dist
 install -m 0755 "$built" dist/lastseek
