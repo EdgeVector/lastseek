@@ -9,7 +9,6 @@ python3 scripts/check-app-versioning.py
 export PATH="${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 command -v cargo >/dev/null
 
-test "$(head -n 1 .last-stack/pr-venue)" = "github"
 test -f .github/workflows/ci-required.yml
 
 # Product boundary: LastSeek runs outside Mini and stores nothing durable that
@@ -43,12 +42,12 @@ jq -e --arg version "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n
   exit 1
 }
 
-bash -n .lastgit/ci.sh
-bash -n .lastgit/artifact-release.sh
+bash -n scripts/ci.sh
+bash -n scripts/artifact-release.sh
 
 # The feature-complete binary is built only by the separate `publish` job of
 # ci-required.yml (macOS runner). That job
-# reads .last-stack/package.json. A context key would drop the entry, so this
+# reads scripts/artifact-package.json. A context key would drop the entry, so this
 # gate proves the one darwin-arm64 package is present and has no context.
 jq -e '
   [.artifacts[]
@@ -59,7 +58,7 @@ jq -e '
         and .paths == ["dist/lastseek", "lastseek.app.json", "LICENSE", "THIRD_PARTY_NOTICES"]
       )]
   | length == 1
-' .last-stack/package.json >/dev/null
+' scripts/artifact-package.json >/dev/null
 
 # Public Homebrew binaries are Apache-2.0 (decision 2026-09-23). The license
 # files the release artifact carries must exist and agree with Cargo.toml.
@@ -69,7 +68,7 @@ grep -q 'Version 2.0, January 2004' LICENSE
 grep -q 'ONNX Runtime' THIRD_PARTY_NOTICES
 grep -q 'fastembed' THIRD_PARTY_NOTICES
 grep -q 'Install with Homebrew' README.md
-if grep -qE '^[[:space:]]*(bash[[:space:]]+)?\.lastgit/artifact-release\.sh([[:space:]]|$)' .lastgit/ci.sh; then
+if grep -qE '^[[:space:]]*(bash[[:space:]]+)?scripts/artifact-release\.sh([[:space:]]|$)' scripts/ci.sh; then
   echo "ci-required must not invoke the artifact-release context" >&2
   exit 1
 fi
@@ -91,7 +90,7 @@ fi
 # the gate runs fmt, clippy and a build with default features.
 
 # Guard the reason above against a well-meaning re-broadening.
-if grep -qE '^[[:space:]]*cargo (clippy|build).*--all-features' .lastgit/ci.sh; then
+if grep -qE '^[[:space:]]*cargo (clippy|build).*--all-features' scripts/ci.sh; then
   echo "ci-required must not build all features" >&2
   exit 1
 fi

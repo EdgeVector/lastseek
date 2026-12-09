@@ -1,5 +1,5 @@
 # Merge gate and artifact publish for lastseek. Gate of record: GitHub (2026-09-30).
-# `check` runs .lastgit/ci.sh: fmt, clippy and a build with default features
+# `check` runs scripts/ci.sh: fmt, clippy and a build with default features
 # (no `neural` in this source gate). The native node operation uses the real
 # neural model prepared through the manifest. `ci-required`
 # is the one required check. `publish` runs only on a push to main, after
@@ -18,7 +18,7 @@
 # does not build LastDB and has no scheduled run for LastDB changes.
 #
 # Jobs:
-#   check          fmt, clippy and a default-feature build (.lastgit/ci.sh)
+#   check          fmt, clippy and a default-feature build (scripts/ci.sh)
 #   node           the feature-complete program on a real node from `lastdb dev`:
 #                  manifest prepare/probe first, then ordinary command captures,
 #                  pinned-source upgrade/reopen and supported policy maintenance.
@@ -62,10 +62,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy
-      - name: Merge gate (.lastgit/ci.sh)
+      - name: Merge gate (scripts/ci.sh)
         env:
           NO_COLOR: "1"
-        run: bash .lastgit/ci.sh
+        run: bash scripts/ci.sh
       - name: Capture helper syntax
         run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py", "scripts/capture_children.py", "scripts/registry-package-build.py")]'
       - name: Lint the pinned public SDK operator
@@ -316,11 +316,11 @@ jobs:
       - name: Build
         # cargo build --features neural (downloads ONNX Runtime binaries, never model
         # weights), then the release script's own smoke checks (--help, --version).
-        run: bash -euo pipefail -c "bash .lastgit/artifact-release.sh"
+        run: bash -euo pipefail -c "bash scripts/artifact-release.sh"
 
       - name: Pack the declared paths
         env:
-          ARTIFACT_CONFIG: .last-stack/package.json
+          ARTIFACT_CONFIG: scripts/artifact-package.json
         run: |
           python3 scripts/registry-package-build.py \
             --repo "$GITHUB_REPOSITORY" --oid "$GITHUB_SHA" \
