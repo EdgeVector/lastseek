@@ -1,22 +1,15 @@
 //! CI-only operator over the same pinned public SDK as the app.
-//! Output serializes typed SDK results, not a raw HTTP response or status.
-use lastdb_app_client::{Answer, ApiError, Client, Key, Read, Write, Written};
+//! The request file is the contract request type of the operation, and the
+//! output is the contract reply type the generated client returned, not a raw
+//! HTTP response or status.
+use lastdb_app_client::{
+    ApiError, CallOptions, Client, DatabasesRequest, ReadRequest, WriteItem, WriteRequest,
+};
 use serde_json::{json, Value};
 use std::{env, fs, path::Path};
 
 fn api_error(error: &ApiError) -> Value {
-    json!({"http_status": error.status, "code": error.code, "message": error.message,
-        "index": error.index, "reason": error.reason, "retry_after": error.retry_after})
-}
-
-fn text<'a>(value: &'a Value, field: &str) -> Result<&'a str, Box<dyn std::error::Error>> {
-    value[field]
-        .as_str()
-        .ok_or_else(|| format!("missing string {field}").into())
-}
-
-fn key(value: &Value) -> Result<Key, Box<dyn std::error::Error>> {
-    Ok(serde_json::from_value(value["key"].clone())?)
+    json!({"http_status": error.status, "error": error.error, "retry_after": error.retry_after})
 }
 
 fn execute() -> Result<Value, Box<dyn std::error::Error>> {
@@ -31,56 +24,32 @@ fn execute() -> Result<Value, Box<dyn std::error::Error>> {
         return Err("owner maintenance must not inherit an app identity".into());
     }
     let client = Client::at(Path::new(&args[2]), "lastseek-ci-owner-capture");
-    let request: Value = serde_json::from_slice(&fs::read(&args[3])?)?;
+    let request = fs::read(&args[3])?;
     match args[1].as_str() {
         "read" => {
-            let items = request["reads"].as_array().ok_or("missing reads array")?;
-            let reads = items
-                .iter()
-                .map(|item| Ok(Read::key(text(item, "schema")?, key(item)?)))
-                .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-            let answers = client.read(&reads)?;
-            Ok(Value::Array(answers.into_iter().map(|answer| match answer {
-                Answer::Records(page) => json!({"kind": "records", "next_cursor": page.next_cursor,
-                    "records": page.records.into_iter().map(|row| json!({"key": row.key,
-                        "revision": row.revision, "record": row.record,
-                        "created_by": row.created_by, "updated_by": row.updated_by})).collect::<Vec<_>>()}),
-                Answer::Keys(page) => json!({"kind": "keys", "keys": page.keys, "next_cursor": page.next_cursor}),
-                Answer::Error(error) => json!({"kind": "error", "error": api_error(&error)}),
-            }).collect()))
+            let request: ReadRequest = serde_json::from_slice(&request)?;
+            let reply = client.read(&request, &CallOptions::NONE)?;
+            Ok(serde_json::to_value(reply.results)?)
         }
         "write" => {
-            let items = request["mutations"]
-                .as_array()
-                .ok_or("missing mutations array")?;
-            let writes = items
+            let request: WriteRequest = serde_json::from_slice(&request)?;
+            if !request
+                .mutations
                 .iter()
-                .map(|item| {
-                    if text(item, "op")? != "create" || !item["record"].is_object() {
-                        return Err(
-                            "capture writes require create with an actual record object".into()
-                        );
-                    }
-                    Ok(Write::create(
-                        text(item, "schema")?,
-                        key(item)?,
-                        item["record"].clone(),
-                    ))
-                })
-                .collect::<Result<Vec<_>, Box<dyn std::error::Error>>>()?;
-            Ok(match client.write(&writes, None)? {
-                Written::Applied { revisions } => {
-                    json!({"status": "applied", "revisions": revisions})
-                }
-                Written::Pending {
-                    mutation_id,
-                    submission_sequence,
-                } => {
-                    json!({"status": "pending", "mutation_id": mutation_id, "submission_sequence": submission_sequence})
-                }
-            })
+                .all(|item| matches!(item, WriteItem::Create(_)))
+            {
+                return Err("capture writes require create with an actual record object".into());
+            }
+            Ok(serde_json::to_value(
+                client.write(&request, &CallOptions::NONE)?,
+            )?)
         }
-        "databases" => Ok(client.databases(&request)?),
+        "databases" => {
+            let request: DatabasesRequest = serde_json::from_slice(&request)?;
+            Ok(serde_json::to_value(
+                client.databases(&request, &CallOptions::NONE)?,
+            )?)
+        }
         _ => Err("unsupported SDK operation".into()),
     }
 }
