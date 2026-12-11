@@ -1,5 +1,11 @@
 # LastSeek
 
+**Semantic search beside LastDB, for the schemas your apps choose to index.**
+
+A [LastDB](https://lastdb.com) app. LastDB lets you build collaborative apps without running infrastructure.
+
+[All apps](https://lastdb.com/apps) · [Install LastDB](https://lastdb.com/docs/install) · [Build an app](https://lastdb.com/developer)
+
 Release compatibility and version sources: [VERSIONING.md](VERSIONING.md).
 
 An app names itself and the schemas it wants indexed. LastSeek keeps no list
@@ -173,7 +179,7 @@ lastseek: unknown schema "Crad"; known names include: Card
 
 That distinction is the whole point. The predecessor returned `Ok([])` for both
 "you spelled the schema differently than ingest wrote it" and "that schema has
-no rows yet", live, on brain's and kanban's own corpora — `--schema Card`
+no rows yet", live, on two apps' own corpora — `--schema Card`
 returned zero hits while the same query scoped by the interned hash returned
 correctly ranked results.
 
@@ -189,8 +195,8 @@ partition row counts in the report stay unknown unless a catalog still
 supplies them.
 
 What turned an expensive report into a node-wide problem was putting it on the
-DEFAULT `status` verb, because brain's and kanban's plane client calls
-`lastseek status` to decide whether the plane is up — so every `brain ask` was
+DEFAULT `status` verb, because other apps' search clients call
+`lastseek status` to decide whether search is up — so every search query was
 triggering a full catalog count. A health check has to be cheaper than the thing
 it checks.
 
@@ -213,7 +219,7 @@ Two reasons it works this way, both measured.
 
 **The node catalog's `record_count` is not a denominator.** It counts rows in the
 partition, which includes every superseded version of every row. Dividing by it
-reported `Reference` at 63% when brain's own census is 1,788 and LastSeek holds
+reported `Reference` at 63% when the owning app's own count is 1,788 and LastSeek holds
 1,788 — 100%. On `Milestone` the catalog says 415 rows for 67 milestones. The
 ratio was `live / (live + history)`, which cannot reach the floor and falls as
 the corpus ages. It is still reported, as `partition_rows`, because it is
@@ -244,8 +250,8 @@ distrusts a ratio can read the method that produced its denominator.
 
 **Declaring is opting in.** Without that, the floor applied to all 1,137 schemas
 on the node and produced 139 `degraded` entries dominated by machine schemas
-nobody wants searchable — `LastgitRepoPolicyEventV2` (12,633 rows),
-`LastDB Request Ops Rollup` (9,892), `RoutineRunSummary` (5,465). A signal that
+nobody wants searchable, such as event logs and request rollups of
+5,000 to 12,000 rows each. A signal that
 is always red is not a signal, and the thing this report exists to make visible —
 a stopped drain — goes straight back to being invisible.
 
@@ -447,3 +453,11 @@ job installs the actual signed DEV listing into a fresh generated home, using
 the default model path and restricted probe. Its success in that exact
 source-matched CI run gates the normal next publisher. Stable promotion
 remains an explicit operator action after manual evidence review.
+
+## Contributing
+
+Open issues and pull requests in this repository. LastDB's
+[contributing guide](https://github.com/EdgeVector/lastdb/blob/main/CONTRIBUTING.md)
+and [code of conduct](https://github.com/EdgeVector/lastdb/blob/main/CODE_OF_CONDUCT.md)
+apply here too. Ask questions in
+[LastDB Discussions](https://github.com/EdgeVector/lastdb/discussions).
