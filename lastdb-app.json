@@ -1,6 +1,6 @@
 {
   "app_id": "lastseek",
-  "version": "0.3.10",
+  "version": "0.3.11",
   "skills": {
     "lastseek-search-records": {
       "path": "skills/lastseek-search-records/SKILL.md",

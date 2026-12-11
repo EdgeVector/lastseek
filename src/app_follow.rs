@@ -8,7 +8,11 @@
 //! 2026-12-11: "make lastseek keep itself up to date").
 //!
 //! One follower runs per LastSeek home (`follow.lock`). Each pass reads one
-//! filtered page of the changes list for every published app index. It runs
+//! filtered page of the changes list for every published app index, starting
+//! where the last quiet page ended. LastDB applies the page limit before the
+//! schema filter, so a page can end with no entries for this app while the
+//! node wrote other schemas; the follower remembers how far it looked so the
+//! next page starts there instead of at the saved position. It runs
 //! the same bounded catch-up a search runs when that page holds a change, or
 //! at least every [`FULL_PASS`] so the saved position keeps up with the list
 //! when only other schemas change. It waits [`MIN_WAIT`] after a pass that
@@ -31,6 +35,8 @@ const FULL_PASS: Duration = Duration::from_secs(600);
 const GIVE_UP: Duration = Duration::from_secs(300);
 /// Changes one catch-up applies before the follower looks at the next app.
 const BATCH: usize = 2000;
+/// Entries one quiet check looks at. LastDB caps a page at its own maximum.
+const PROBE: u32 = 1000;
 
 pub(super) fn run() -> Result<(), LastSeekError> {
     let root = lastseek::lastseek_home_dir().join("apps");
@@ -48,13 +54,14 @@ pub(super) fn run() -> Result<(), LastSeekError> {
     );
     let mut embedders: BTreeMap<String, Box<dyn lastseek::embed::Embedder>> = BTreeMap::new();
     let mut last_full: BTreeMap<String, Instant> = BTreeMap::new();
+    let mut looked: BTreeMap<String, u64> = BTreeMap::new();
     let mut wait = MIN_WAIT;
     let mut unreachable_since: Option<Instant> = None;
     loop {
         let mut worked = false;
         let mut reached = true;
         for (app, dir) in app_dirs(&root)? {
-            match follow_one(&app, &dir, &mut embedders, &mut last_full) {
+            match follow_one(&app, &dir, &mut embedders, &mut last_full, &mut looked) {
                 Ok(Pass::Moved) => worked = true,
                 Ok(Pass::Quiet) => {}
                 Err(error) if unreachable(&error) => reached = false,
@@ -88,6 +95,7 @@ fn follow_one(
     dir: &Path,
     embedders: &mut BTreeMap<String, Box<dyn lastseek::embed::Embedder>>,
     last_full: &mut BTreeMap<String, Instant>,
+    looked: &mut BTreeMap<String, u64>,
 ) -> Result<Pass, LastSeekError> {
     if online::build_running(dir)? {
         return Ok(Pass::Quiet);
@@ -102,8 +110,16 @@ fn follow_one(
     let due = last_full
         .get(app)
         .is_none_or(|at| at.elapsed() >= FULL_PASS);
-    if !due && !has_change(&before, published.checkpoint.names())? {
-        return Ok(Pass::Quiet);
+    if !due {
+        let saved = position(&before)?;
+        let from = looked.get(app).copied().unwrap_or(0).max(saved);
+        match next_change(from, published.checkpoint.names())? {
+            Probe::Found => {}
+            Probe::Quiet(through) => {
+                looked.insert(app.to_owned(), through);
+                return Ok(Pass::Quiet);
+            }
+        }
     }
     let id = VectorStore::open(&published.dir)?.embedder_id().to_owned();
     if !embedders.contains_key(&id) {
@@ -112,6 +128,7 @@ fn follow_one(
     let embedder = embedders.get_mut(&id).expect("embedder inserted above");
     let (_, after) = catch_up::run(app, dir, &published, embedder.as_mut(), BATCH)?;
     last_full.insert(app.to_owned(), Instant::now());
+    looked.remove(app);
     Ok(if after == before {
         Pass::Quiet
     } else {
@@ -119,17 +136,30 @@ fn follow_one(
     })
 }
 
-/// One filtered page of at most one change after the saved position.
-fn has_change(cursor: &str, schemas: &[String]) -> Result<bool, LastSeekError> {
-    let after: u64 = cursor
+enum Probe {
+    Found,
+    /// No entry for this app's schemas through this position.
+    Quiet(u64),
+}
+
+fn position(cursor: &str) -> Result<u64, LastSeekError> {
+    cursor
         .parse()
-        .map_err(|_| LastSeekError::Online(format!("saved position {cursor:?} is not a number")))?;
+        .map_err(|_| LastSeekError::Online(format!("saved position {cursor:?} is not a number")))
+}
+
+/// One filtered page of the changes list after `after`. The limit counts
+/// every schema's entries, so a quiet page still says how far it looked.
+fn next_change(after: u64, schemas: &[String]) -> Result<Probe, LastSeekError> {
     let client = lastseek::connect(None)?;
     let names: Vec<&str> = schemas.iter().map(String::as_str).collect();
     let page = client
-        .changes(&Changes::default().after(after).limit(1).schemas(&names))
+        .changes(&Changes::default().after(after).limit(PROBE).schemas(&names))
         .map_err(|error| LastSeekError::Unreachable(error.to_string()))?;
-    Ok(page.gap || !page.changes.is_empty())
+    if page.gap || !page.changes.is_empty() {
+        return Ok(Probe::Found);
+    }
+    Ok(Probe::Quiet(page.through.max(after)))
 }
 
 fn unreachable(error: &LastSeekError) -> bool {
