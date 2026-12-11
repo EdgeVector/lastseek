@@ -104,6 +104,22 @@ of those cases.
         positionals: 1,
     },
     VerbSpec {
+        verb: "follow",
+        usage: "\
+lastseek follow
+
+Keeps every app index under $LASTSEEK_HOME/apps (or ~/.lastseek/apps)
+current from the LastDB changes list, and does not return. LastDB runs it
+as LastSeek's background follower and starts it again when it exits. One
+follower runs at a time; a second one exits at once. It checks each index
+every 2 to 30 seconds and applies the same bounded catch-up a search does.
+It exits non-zero after LastDB is unreachable for 5 minutes.
+",
+        value_flags: &[],
+        bool_flags: &[],
+        positionals: 0,
+    },
+    VerbSpec {
         verb: "status",
         usage: "\
 lastseek status [--home DIR] [--table PATH] [--coverage]
@@ -285,7 +301,10 @@ pub fn spec_for(verb: &str) -> Option<&'static VerbSpec> {
 /// The app commands do not take `--home`. An app names itself, and LastSeek
 /// owns the directory under `$LASTSEEK_HOME/apps` or `~/.lastseek/apps`.
 fn allows_home(spec: &VerbSpec) -> bool {
-    spec.verb != "index" && spec.verb != "search" && !spec.value_flags.contains(&"--app")
+    spec.verb != "index"
+        && spec.verb != "search"
+        && spec.verb != "follow"
+        && !spec.value_flags.contains(&"--app")
 }
 
 /// Every flag a verb accepts, for error messages. Sorted so the list a user
