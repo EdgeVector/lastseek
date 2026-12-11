@@ -22,6 +22,8 @@ use std::process::{Command, Stdio};
 
 #[path = "app_catch_up.rs"]
 mod catch_up;
+#[path = "app_follow.rs"]
+mod follow;
 
 const BUILDING: &str = "building";
 const READY: &str = "ready";
@@ -42,6 +44,7 @@ pub fn run(args: &[String]) -> Result<(), LastSeekError> {
         "index" => index(args),
         "search" => search(args),
         "status" => status(args),
+        "follow" => follow::run(),
         other => Err(LastSeekError::Online(format!(
             "unknown app command {other:?}"
         ))),

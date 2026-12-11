@@ -37,6 +37,8 @@ usage:
   lastseek drain [--home DIR] [--lastdb-socket PATH] [--max-files N]
                                       apply the LastDB change feed
   lastseek doctor [--home DIR]
+  lastseek follow                     keep every app index current (LastDB
+                                      runs it as the background follower)
   lastseek status --coverage           add per-schema coverage (reads the node
                                        catalog through the app socket)
   lastseek schema-table [--from PATH] [--table PATH] [--lastdb-socket PATH]
@@ -300,6 +302,7 @@ fn run() -> Result<(), LastSeekError> {
     // for every caller.
     if cmd == "index"
         || cmd == "search"
+        || cmd == "follow"
         || (cmd == "status" && flag_value(&args, "--app").is_some())
     {
         return app_cmd::run(&args);
