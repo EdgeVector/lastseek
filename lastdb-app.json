@@ -69,8 +69,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -146,8 +145,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -231,8 +229,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -305,8 +302,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -379,8 +375,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -453,8 +448,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -527,8 +521,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -601,8 +594,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -675,8 +667,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -761,8 +752,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "knowledge_record_slug": 1,
@@ -860,8 +850,7 @@
       "record_keys": {
         "primary": {
           "kind": "hash"
-        },
-        "alternates": {}
+        }
       },
       "field_versions": {
         "attachment_lookup_key": 1,
