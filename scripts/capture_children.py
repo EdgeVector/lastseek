@@ -38,6 +38,13 @@ def file_id(path, *, executable=False):
     return result + (value.st_size, value.st_mtime_ns) if executable else result
 
 
+class _Rediscover(Exception):
+    """A holder pid exited or was reused while its files were read.
+
+    List holders again. A scan that never settles still fails closed.
+    """
+
+
 def lsof_records(data):
     """Parse documented NUL fields; refuse duplicate/unknown shapes, not raw paths."""
     records, current, opened = {}, None, None
@@ -172,7 +179,9 @@ class BuilderCleanup:
         rows = self._lsof(log, pid)
         after = self._identity(pid)
         if before != after:
-            raise RuntimeError("builder identity changed during file observation")
+            # Dead, or a new process now owns this pid. The lsof bytes are not
+            # one generation, so the caller lists holders again.
+            raise _Rediscover()
         row = rows.get(pid)
         if row is None and not rows:
             return None  # Caller repeats exact-log discovery before claiming absence.
@@ -196,7 +205,7 @@ class BuilderCleanup:
         self._files(log)
         return {"identity": before, "log": str(log), "binary": str(matched[0])}
 
-    def _holders(self):
+    def _holders_once(self):
         observed = []
         for log in self.logs:
             self._files(log)
@@ -208,6 +217,18 @@ class BuilderCleanup:
                 if item is not None:
                     observed.append(item)
         return observed
+
+    def _holders(self):
+        # `index` returns as soon as it spawns the builder. The first
+        # observation races that process, and lsof can straddle an exit or
+        # pid reuse. Repeat exact-log discovery. Four unsettled scans still
+        # raise, and cleanup then keeps the roots.
+        for _attempt in range(4):
+            try:
+                return self._holders_once()
+            except _Rediscover:
+                continue
+        raise RuntimeError("builder identity changed during file observation")
 
     def observe(self):
         """Record one ordinary observation; no builder or timing outcome is required."""
@@ -236,7 +257,12 @@ class BuilderCleanup:
             for item in holders:
                 pid = item["identity"][0]
                 for sig in (signal.SIGTERM, signal.SIGKILL):
-                    current = self._observe(Path(item["log"]), pid)
+                    try:
+                        current = self._observe(Path(item["log"]), pid)
+                    except _Rediscover:
+                        raise RuntimeError(
+                            "builder identity changed during file observation"
+                        ) from None
                     if current is None:
                         break
                     if current != item:
