@@ -104,7 +104,7 @@ jobs:
         run: cargo build --locked --release --features neural --bin lastseek --example capture_sdk
       - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }} (programs only)
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@4f077922ba4692c03e53a440dffd2ed294f39bf8
+        uses: EdgeVector/.github/lastdb-node@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
         with:
           channel: ${{ matrix.lastdb }}
           start: "false"
@@ -218,7 +218,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_APP_SHA"
       - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }} (programs only)
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@4f077922ba4692c03e53a440dffd2ed294f39bf8
+        uses: EdgeVector/.github/lastdb-node@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
         with:
           channel: ${{ matrix.lastdb }}
           start: "false"
@@ -273,11 +273,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EdgeVector/.github/app-ci-rules@9b01d69243aa1dabd02bef12f141fc8230a5a693
+      - uses: EdgeVector/.github/app-ci-rules@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
         with:
           fail-on-findings: "true"
       - name: Check that CI points down the layers
-        uses: EdgeVector/.github/repo-layer-check@cdfc526f998ce1961183f4195458a4384356fd6a
+        uses: EdgeVector/.github/repo-layer-check@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
         with:
           fail-on-findings: "true"
 
