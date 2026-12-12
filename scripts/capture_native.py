@@ -145,7 +145,7 @@ def snapshot(capture, socket, seek, label, slugs):
         raise RuntimeError(f"{label}: source reads did not return every requested result; raw response retained")
     rows = []
     for slug, result in zip(slugs, results):
-        if not isinstance(result, dict) or result.get("kind") != "records" or "error" in result:
+        if not isinstance(result, dict) or "records" not in result or "error" in result:
             raise RuntimeError(f"{label}: a source read was refused; raw response retained")
         records = result.get("records")
         if (not isinstance(records, list) or len(records) != 1
@@ -173,7 +173,7 @@ def basic(project, binary, output):
     marker = output / "cleanup-unverified"
     marker.write_text("Builder cleanup has not yet established owned-process absence.\n")
     owner = {key: value for key, value in capture.environment.items()
-             if key not in ("LASTDB_APP", "LASTDB_SOCKET_PATH", "FOLDDB_SOCKET_PATH")}
+             if key not in ("LASTDB_APP", "LASTDB_SOCKET_PATH")}
     failures = []
     try:
         status = capture.run("owner-status", ["lastdb", "status", "--json"], environment=owner)
@@ -227,7 +227,7 @@ def main():
     (output / "context.json").write_text(json.dumps({
         "workflow_source": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
         "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
-        "operator": {"sdk": "lastdb_app_client=0.26.0", "response_kind": "typed SDK serialization",
+        "operator": {"sdk": "lastdb_app_client=1.0.0", "response_kind": "contract reply serialization",
                      "binary_sha256": sha256(Path(os.environ["CAPTURE_SDK_BINARY"]))},
         "lastdb": {key: os.environ.get(f"CAPTURE_LASTDB_{key.upper()}")
                    for key in ("tag", "version", "revision", "sha256")},

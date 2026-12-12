@@ -21,7 +21,7 @@
 //! again on a fresh socket.
 
 use super::catch_up;
-use lastdb_app_client::Changes;
+use lastdb_app_client::{CallOptions, ChangesRequest};
 use lastseek::online;
 use lastseek::store::{self, VectorStore};
 use lastseek::LastSeekError;
@@ -36,7 +36,7 @@ const GIVE_UP: Duration = Duration::from_secs(300);
 /// Changes one catch-up applies before the follower looks at the next app.
 const BATCH: usize = 2000;
 /// Entries one quiet check looks at. LastDB caps a page at its own maximum.
-const PROBE: u32 = 1000;
+const PROBE: usize = 1000;
 
 pub(super) fn run() -> Result<(), LastSeekError> {
     let root = lastseek::lastseek_home_dir().join("apps");
@@ -152,9 +152,14 @@ fn position(cursor: &str) -> Result<u64, LastSeekError> {
 /// every schema's entries, so a quiet page still says how far it looked.
 fn next_change(after: u64, schemas: &[String]) -> Result<Probe, LastSeekError> {
     let client = lastseek::connect(None)?;
-    let names: Vec<&str> = schemas.iter().map(String::as_str).collect();
+    let request = ChangesRequest {
+        after: Some(after),
+        limit: Some(PROBE),
+        schemas: Some(schemas.to_vec()),
+        ..ChangesRequest::default()
+    };
     let page = client
-        .changes(&Changes::default().after(after).limit(PROBE).schemas(&names))
+        .changes(&request, &CallOptions::NONE)
         .map_err(|error| LastSeekError::Unreachable(error.to_string()))?;
     if page.gap || !page.changes.is_empty() {
         return Ok(Probe::Found);

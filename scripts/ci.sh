@@ -22,9 +22,9 @@ grep -q "not CloudSync product data" README.md
 test ! -d vendor/laststore
 
 # The brain/* schema entries are brain's own definitions (lastdb-app.json of
-# EdgeVector/brain). They name no alternate key and carry brain's marked fields,
-# so a lastseek install never posts the old named keys back. The version must
-# match Cargo.toml.
+# EdgeVector/brain). lastdb_api 1.0.0 SchemaRecordKeys is only `primary`
+# (hash here). The node refuses the removed `alternates` map. Field marks
+# stay on field_keys. The version must match Cargo.toml.
 jq -e --arg version "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)" '
   def newest: {"alternate_key": {"order_by": [{"field": "knowledge_record_updated_at", "order": "largest_first"}]}};
   def recent: {"knowledge_record_updated_at": {"sorted": "largest_first"}, "knowledge_record_status": newest};
@@ -32,7 +32,7 @@ jq -e --arg version "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n
   and (.dependencies == {})
   and (.access.write == [])
   and (.access.extensions == ["changes"])
-  and (.schemas | all(.record_keys.alternates == {}))
+  and (.schemas | all(.record_keys == {"primary": {"kind": "hash"}}))
   and ((.schemas | map(.name) | sort) == (.access.read | sort))
   and (.schemas | map(select(.name != "brain/BrainAttachmentIndex" and .name != "brain/Task") | .field_keys == recent) | all)
   and (.schemas[] | select(.name == "brain/Task") | .field_keys == (recent + {"parent_design_slug": newest}))

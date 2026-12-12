@@ -7,8 +7,13 @@
 
 use crate::ingest::KeyValue;
 use crate::LastSeekError;
+use lastdb_api::{
+    DatabasesSchemasRequest, KeyInput, OnlyTrue, ReadByKey, ReadKeyList, ReadKeysPage,
+    ReadRecordsPage, SchemaName,
+};
 use lastdb_app_client::{
-    fail_on_busy, retry_busy, Changes, Client, Error as ClientError, Read, Retry,
+    ApiError, CallOptions, ChangesRequest, Client, Error as ClientError, ReadItem, ReadRequest,
+    ReadResult, Retry,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -56,10 +61,10 @@ impl Key {
         self
     }
 
-    fn wire(&self) -> lastdb_app_client::Key {
-        match &self.range {
-            Some(range) => lastdb_app_client::Key::hash_range(&self.hash, range),
-            None => lastdb_app_client::Key::hash(&self.hash),
+    fn wire(&self) -> KeyInput {
+        KeyInput {
+            hash: self.hash.clone(),
+            range: self.range.clone(),
         }
     }
 }
@@ -188,32 +193,30 @@ pub(crate) fn lastdb(error: ClientError) -> LastSeekError {
 pub(crate) fn catalog(client: &Client) -> Result<(Vec<u8>, String), LastSeekError> {
     // Only the full definitions carry current field classifications. This
     // read uses the app's existing schema read grants, never administration.
-    let catalog = retry_busy(Retry::default(), || {
-        // SDK0.26's generic request supports include_full; its list_schemas
-        // convenience function requests only lightweight metadata.
-        client.databases(&serde_json::json!({"action": "schemas", "include_full": true}))
-    })
-    .map_err(|error| match error.api() {
-        Some(api) if api.status == 403 => LastSeekError::SchemaMetadataRefused(error),
-        _ => lastdb(error),
-    })?;
-    if catalog.get("ok") != Some(&Value::Bool(true))
-        || catalog.get("full_included") != Some(&Value::Bool(true))
-    {
-        return Err(invalid(
-            "LastDB did not confirm full schema metadata; upgrade LastDB",
-        ));
+    let request = DatabasesSchemasRequest {
+        include_full: Some(true),
+        ..DatabasesSchemasRequest::default()
+    };
+    let catalog = client
+        .databases_schemas_action(&request, &CallOptions::NONE)
+        .map_err(|error| match error.api() {
+            Some(api) if api.is_permission_denied() => LastSeekError::SchemaMetadataRefused(error),
+            _ => lastdb(error),
+        })?;
+    if !catalog.ok || !catalog.full_included {
+        return Err(invalid("LastDB did not confirm full schema metadata"));
     }
-    let entries = catalog
-        .get("schemas")
-        .and_then(Value::as_array)
-        .ok_or_else(|| invalid("LastDB schema metadata reply has no schemas list"))?;
-    if catalog.get("count").and_then(Value::as_u64) != u64::try_from(entries.len()).ok() {
+    if catalog.count != catalog.schemas.len() {
         return Err(invalid(
             "LastDB returned an incomplete schema metadata list",
         ));
     }
-    for entry in entries {
+    let entries: Vec<Value> = catalog
+        .schemas
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<_, _>>()?;
+    for entry in &entries {
         if !entry.is_object()
             || entry
                 .get("name")
@@ -243,30 +246,56 @@ pub(crate) fn catalog(client: &Client) -> Result<(Vec<u8>, String), LastSeekErro
 }
 
 impl Source<'_> {
-    fn read(&self, reads: &[Read]) -> Result<Vec<lastdb_app_client::Answer>, LastSeekError> {
-        retry_busy(Retry::default(), || fail_on_busy(self.0.read(reads)?)).map_err(lastdb)
+    /// One read list. The generated client sends a retryable refusal of the
+    /// whole request again; a read item refused with a retryable code (a busy
+    /// node) is answered inside HTTP 200, so the list is sent again here with
+    /// the same policy.
+    fn read(&self, reads: Vec<ReadItem>) -> Result<Vec<ReadResult>, LastSeekError> {
+        let request = ReadRequest { reads };
+        let retry = Retry::DEFAULT;
+        let mut run = 1u32;
+        loop {
+            let results = self
+                .0
+                .read(&request, &CallOptions::NONE)
+                .map_err(lastdb)?
+                .results;
+            let retryable = results.iter().any(|result| {
+                matches!(result, ReadResult::Error(envelope) if ApiError::item(envelope).retryable())
+            });
+            if !retryable || run >= retry.attempts {
+                return Ok(results);
+            }
+            std::thread::sleep(retry.first_delay.saturating_mul(1u32 << (run - 1).min(3)));
+            run += 1;
+        }
     }
 
     /// One page of a schema's primary keys. The last page has no cursor.
     pub(crate) fn keys(&self, schema: &str, cursor: Option<&str>) -> Result<Keys, LastSeekError> {
-        let mut read = Read::key_list(schema).limit(KEY_PAGE as u32);
-        if let Some(cursor) = cursor {
-            read = read.cursor(cursor);
-        }
-        let mut answers = self.read(&[read])?.into_iter();
+        let read = ReadItem::KeyList(ReadKeyList {
+            database: None,
+            schema: SchemaName(schema.to_owned()),
+            keys_only: OnlyTrue,
+            limit: Some(KEY_PAGE),
+            cursor: cursor.map(str::to_owned),
+        });
+        let mut answers = self.read(vec![read])?.into_iter();
         let (Some(answer), None) = (answers.next(), answers.next()) else {
             return Err(invalid("LastDB returned a key list of the wrong length"));
         };
-        let page = match answer.into_keys() {
-            Ok(page) => page,
-            Err(error) => {
-                return Err(match error.api() {
-                    Some(api) => invalid(format!(
-                        "LastDB refused a key list of {schema} ({})",
-                        api.code
-                    )),
-                    None => lastdb(error),
-                })
+        let page: ReadKeysPage = match answer {
+            ReadResult::Keys(page) => page,
+            ReadResult::Records(_) => {
+                return Err(invalid(format!(
+                    "LastDB answered a key list of {schema} with records"
+                )))
+            }
+            ReadResult::Error(envelope) => {
+                return Err(invalid(format!(
+                    "LastDB refused a key list of {schema} ({})",
+                    envelope.error.code.as_str()
+                )))
             }
         };
         let mut keys = Vec::with_capacity(page.keys.len());
@@ -305,11 +334,23 @@ impl Source<'_> {
         if keys.len() > READ_BATCH {
             return Err(invalid("a record read exceeds 64 keys"));
         }
-        let reads: Vec<Read> = keys
+        let reads: Vec<ReadItem> = keys
             .iter()
-            .map(|key| Read::key(schema, key.wire()))
+            .map(|key| {
+                ReadItem::ByKey(ReadByKey {
+                    database: None,
+                    schema: SchemaName(schema.to_owned()),
+                    key: key.wire(),
+                    via: None,
+                    limit: None,
+                    cursor: None,
+                    keys_only: None,
+                    file: None,
+                    file_dir: None,
+                })
+            })
             .collect();
-        let answers = self.read(&reads)?;
+        let answers = self.read(reads)?;
         if answers.len() != keys.len() {
             return Err(invalid(
                 "LastDB returned a record batch of the wrong length",
@@ -317,15 +358,16 @@ impl Source<'_> {
         }
         let mut records = BTreeMap::new();
         for (key, answer) in keys.iter().zip(answers) {
-            let page = match answer.into_records() {
-                Ok(page) => page,
-                Err(error) => {
-                    return Err(match error.api() {
-                        Some(api) => {
-                            invalid(format!("LastDB refused a record read ({})", api.code))
-                        }
-                        None => lastdb(error),
-                    })
+            let page: ReadRecordsPage = match answer {
+                ReadResult::Records(page) => page,
+                ReadResult::Keys(_) => {
+                    return Err(invalid("LastDB answered a record read with keys"))
+                }
+                ReadResult::Error(envelope) => {
+                    return Err(invalid(format!(
+                        "LastDB refused a record read ({})",
+                        envelope.error.code.as_str()
+                    )))
                 }
             };
             if page.records.is_empty() {
@@ -340,8 +382,7 @@ impl Source<'_> {
                 range: row.key.range,
             }
             .normalized();
-            let fields: BTreeMap<String, Value> = serde_json::from_value(row.record)
-                .map_err(|_| invalid("LastDB returned a record that is not an object"))?;
+            let fields: BTreeMap<String, Value> = row.record.0.into_iter().collect();
             if &found != key || records.contains_key(&found) {
                 return Err(invalid(
                     "LastDB returned an unexpected or repeated primary key",
@@ -363,12 +404,16 @@ impl Source<'_> {
         if schemas.is_empty() {
             return Err(invalid("a changes read needs the schemas LastSeek indexes"));
         }
-        let names: Vec<&str> = schemas.iter().map(String::as_str).collect();
-        let request = Changes::default()
-            .after(after)
-            .limit(u32::try_from(limit).unwrap_or(u32::MAX))
-            .schemas(&names);
-        let reply = retry_busy(Retry::default(), || self.0.changes(&request)).map_err(lastdb)?;
+        let request = ChangesRequest {
+            after: Some(after),
+            limit: Some(limit),
+            schemas: Some(schemas.to_vec()),
+            ..ChangesRequest::default()
+        };
+        let reply = self
+            .0
+            .changes(&request, &CallOptions::NONE)
+            .map_err(lastdb)?;
         let page = FeedPage {
             id: reply.id,
             head: reply.head,
