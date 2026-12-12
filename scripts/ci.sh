@@ -22,7 +22,7 @@ grep -q "not CloudSync product data" README.md
 test ! -d vendor/laststore
 
 # The brain/* schema entries are brain's own definitions (lastdb-app.json of
-# EdgeVector/brain). lastdb_api 1.0.0 SchemaRecordKeys is only `primary`
+# EdgeVector/brain). lastdb_api 2.0.0 SchemaRecordKeys is only `primary`
 # (hash here). The node refuses the removed `alternates` map. Field marks
 # stay on field_keys. The version must match Cargo.toml.
 jq -e --arg version "$(sed -n 's/^version = "\(.*\)"$/\1/p' Cargo.toml | head -n 1)" '
