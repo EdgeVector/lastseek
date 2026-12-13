@@ -1,7 +1,7 @@
 {
   "app_id": "lastseek",
-  "app_api_version": 2,
-  "version": "0.5.0",
+  "app_api_version": 3,
+  "version": "0.6.0",
   "skills": {
     "lastseek-search-records": {
       "path": "skills/lastseek-search-records/SKILL.md",
@@ -25,7 +25,6 @@
   "schemas": [
     {
       "name": "brain/Design",
-      "owner_app_id": "brain",
       "descriptive_name": "Design",
       "purpose_statement": "Design",
       "schema_type": "Hash",
@@ -98,7 +97,6 @@
     },
     {
       "name": "brain/Task",
-      "owner_app_id": "brain",
       "descriptive_name": "Task",
       "purpose_statement": "Task",
       "schema_type": "Hash",
@@ -185,7 +183,6 @@
     },
     {
       "name": "brain/Concept",
-      "owner_app_id": "brain",
       "descriptive_name": "Concept",
       "purpose_statement": "Reusable framework, pattern, or protocol recorded for cross-session reuse",
       "schema_type": "Hash",
@@ -258,7 +255,6 @@
     },
     {
       "name": "brain/Preference",
-      "owner_app_id": "brain",
       "descriptive_name": "Preference",
       "purpose_statement": "User-stated directive applied across future decisions",
       "schema_type": "Hash",
@@ -331,7 +327,6 @@
     },
     {
       "name": "brain/Reference",
-      "owner_app_id": "brain",
       "descriptive_name": "Reference",
       "purpose_statement": "Pointer to an external resource useful for future lookup",
       "schema_type": "Hash",
@@ -404,7 +399,6 @@
     },
     {
       "name": "brain/Agent",
-      "owner_app_id": "brain",
       "descriptive_name": "Agent",
       "purpose_statement": "Persistent assistant identity with role and behavior conventions",
       "schema_type": "Hash",
@@ -477,7 +471,6 @@
     },
     {
       "name": "brain/Project",
-      "owner_app_id": "brain",
       "descriptive_name": "Project",
       "purpose_statement": "Active in-flight feature work tracked over its lifecycle",
       "schema_type": "Hash",
@@ -550,7 +543,6 @@
     },
     {
       "name": "brain/Spike",
-      "owner_app_id": "brain",
       "descriptive_name": "Spike",
       "purpose_statement": "Time-boxed investigation or exploration with a defined conclusion",
       "schema_type": "Hash",
@@ -623,7 +615,6 @@
     },
     {
       "name": "brain/Sop",
-      "owner_app_id": "brain",
       "descriptive_name": "Sop",
       "purpose_statement": "Standard operating procedure: a repeatable step-by-step process an agent follows to perform a recurring task",
       "schema_type": "Hash",
@@ -696,7 +687,6 @@
     },
     {
       "name": "brain/Decision",
-      "owner_app_id": "brain",
       "descriptive_name": "Decision",
       "purpose_statement": "A call a human made — the choice, its rationale, and outcome — kept as an auditable trail",
       "schema_type": "Hash",
@@ -785,7 +775,6 @@
     },
     {
       "name": "brain/BrainAttachmentIndex",
-      "owner_app_id": "brain",
       "descriptive_name": "BrainAttachmentIndex",
       "purpose_statement": "Per-record list of file attachments on an fbrain knowledge record; filename metadata is searchable, attachment content is not",
       "schema_type": "Hash",
