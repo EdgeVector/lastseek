@@ -217,20 +217,19 @@ lastseek coverage-declare --schema Reference \
 
 Two reasons it works this way, both measured.
 
-**The node catalog's `record_count` is not a denominator.** It counts rows in the
+**The node catalog's old `record_count` was not a denominator.** It counted rows in the
 partition, which includes every superseded version of every row. Dividing by it
 reported `Reference` at 63% when the owning app's own count is 1,788 and LastSeek holds
 1,788 — 100%. On `Milestone` the catalog says 415 rows for 67 milestones. The
 ratio was `live / (live + history)`, which cannot reach the floor and falls as
-the corpus ages. It is still reported, as `partition_rows`, because it is
-informative — just not a denominator.
+the corpus ages.
 
-A format 7 LastDB home can send `record_count: null`: an unfiltered count fails
-above 10,000 records, and a failed count is unknown. Coverage then reports that
-schema with `partition_rows: null` and `partition_rows_note: "unknown"`, and
-`uncounted_schemas` gives the number of such schemas. LastSeek does not page the
-schema to count it, and the rating does not change, because it never divides by
-this count.
+LastDB has no scan and no count, and app API 3 removed `record_count` from the
+schema list. Coverage never divided by it, so since 0.6.0 the report carries no
+`partition_rows`, `partition_rows_note` or `uncounted_schemas`; it says
+`source_record_counts: "not_reported"` instead. LastSeek does not page a
+schema's keys to count it: no rating uses that number. Every schema the catalog
+lists is reported, `not_tracked` when no app declared a live count.
 
 The rule: **a coverage metric must divide by a count the owning app would
 recognise as its own.** The app is the only thing that knows, because it
@@ -440,7 +439,7 @@ Release qualification uses the existing `ci-required` workflow's explicit
 reopen and real classification-maintenance episode. Ordinary current-app
 operations remain required on every PR and main push. They run on the newest
 LastDB nightly, which is the gate, and on the newest stable LastDB release,
-which is advisory until a stable LastDB with app API 2 ships and does not
+which is advisory until a stable LastDB with app API 3 ships and does not
 block a merge. The capture records the
 actual baseline artifact identity, checksum and expiry outside Git; a historic
 artifact's expiry does not gate ordinary CI. Review the source-record digests,

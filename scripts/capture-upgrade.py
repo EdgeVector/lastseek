@@ -26,7 +26,7 @@ SCHEMA_FIELDS = (
     "name", "descriptive_name", "purpose_statement", "schema_type", "record_keys", "file_required",
     "fields", "field_classifications", "field_descriptions", "field_interest_categories",
     "field_types", "field_keys", "field_hashes", "field_versions",
-    "field_declarations", "identity_hash", "identity_hash_algo_version", "owner_app_id",
+    "field_declarations",
 )
 
 
@@ -241,7 +241,7 @@ def main():
     if Path(os.environ["RUNNER_TEMP"]).resolve() not in output.parents:
         raise RuntimeError("capture output must stay under RUNNER_TEMP")
     output.mkdir(parents=True, mode=0o700, exist_ok=False)
-    operator_facts = {"sdk": "lastdb_app_client=2.0.3", "response_kind": "contract reply serialization",
+    operator_facts = {"sdk": "lastdb_app_client=3.0.0", "response_kind": "contract reply serialization",
                       "binary_sha256": sha256(Path(os.environ["CAPTURE_SDK_BINARY"]))}
     capture = Capture(project, output, os.environ)
     temporary = Path(tempfile.mkdtemp(prefix="ls-cap-", dir="/tmp")).resolve()
