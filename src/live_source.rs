@@ -1,6 +1,6 @@
 //! Read LastDB through the app API, with the `lastdb_app_client` crate.
 //!
-//! The live feed is `POST /v1/x/changes`. Current records are `POST /v1/read`.
+//! The live feed is `POST /app/x/changes`. Current records are `POST /app/read`.
 //! A rebuild lists a schema's keys with a `keys_only` read that names no key,
 //! because the changes list keeps only its newest entries and so does not
 //! yield every live key.
