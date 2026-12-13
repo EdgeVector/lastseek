@@ -1,7 +1,7 @@
 //! Turn LastDB record fields into indexable records.
 //!
 //! Online rebuild and drain construct a [`Batch`] in memory from
-//! `POST /v1/read` results and the change feed. There is no file inbox: LastDB
+//! `POST /app/read` results and the change feed. There is no file inbox: LastDB
 //! removed the Search outbox sink (EdgeVector/lastdb#1754).
 
 use std::collections::BTreeMap;

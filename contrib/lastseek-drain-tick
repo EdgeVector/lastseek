@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Keep the LastSeek online index current. Zero LLM, no network, no node writes.
 #
-# `lastseek drain` follows LastDB's POST /v1/x/changes feed. Without something
+# `lastseek drain` follows LastDB's POST /app/x/changes feed. Without something
 # applying those events the index freezes at whatever it held when it was
 # built, and — because a stale index still answers — it goes on answering from
 # a corpus that no longer exists. That silence is the failure mode.

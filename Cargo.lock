@@ -509,9 +509,9 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
 name = "lastdb_api"
-version = "3.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f699a25d87c5af766c84143f3aabaac02970e9fa358f4218623575bc4ed5e4a0"
+checksum = "6d20a67e07165afd5b7172236a17d3e72c70f47378dda01a0c1969c0c5c9e783"
 dependencies = [
  "serde",
  "serde_json",
@@ -519,9 +519,9 @@ dependencies = [
 
 [[package]]
 name = "lastdb_app_client"
-version = "3.0.0"
+version = "5.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "acde157e0eb5c98e8c214dab10a4f441351b726f690b681d622f1a09f791b285"
+checksum = "c9599de71490e2611cc63499ef2a7ebbca757323111b2e4296967b880c78d0a0"
 dependencies = [
  "lastdb_api",
  "serde",
@@ -530,7 +530,7 @@ dependencies = [
 
 [[package]]
 name = "lastseek"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "fastembed",
  "fs2",

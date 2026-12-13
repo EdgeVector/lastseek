@@ -42,9 +42,9 @@ schema names start with `brain/`.
 lastseek rebuild --home DIR --schema brain/Design --schema brain/Decision
 ```
 
-LastSeek lists each schema's primary keys with a `keys_only` `POST /v1/read`
-that names no key, reads the current records with `POST /v1/read` (up to 64
-keys at a time), and catches up on `POST /v1/x/changes`. The key list is
+LastSeek lists each schema's primary keys with a `keys_only` `POST /app/read`
+that names no key, reads the current records with `POST /app/read` (up to 64
+keys at a time), and catches up on `POST /app/x/changes`. The key list is
 needed because the changes list keeps only its newest 250,000 entries. It
 builds the replacement separately and publishes the vectors and the changes
 position (`through`, plus the list `id`) together. The existing
@@ -63,7 +63,7 @@ too; an explicitly supplied offline corpus retains its supplied policy.
 
 As a restricted app, LastSeek can read only the schemas on `access.read` in
 `lastdb-app.json`. A request for any other schema is refused by LastDB.
-Full metadata uses `POST /v1/x/databases` with `action: "schemas"` and
+Full metadata uses `POST /app/x/databases` with `action: "schemas"` and
 `include_full: true`, through those same read grants. LastSeek does not request
 the `databases` administration extension. Installation runs this actual request
 on the restricted app socket: a node without scoped schema metadata support
@@ -285,8 +285,8 @@ LastDB or write to it.
 LastDB is Dynamo-shaped: point get, range under one hash, no table scan of
 arbitrary schemas. A first online index still needs every primary key of the
 schemas the caller named: `index` / `rebuild` page those keys with a
-`keys_only` `POST /v1/read`, hydrate records, then follow
-`POST /v1/x/changes`. There is no file inbox: LastDB removed the Search outbox
+`keys_only` `POST /app/read`, hydrate records, then follow
+`POST /app/x/changes`. There is no file inbox: LastDB removed the Search outbox
 sink (EdgeVector/lastdb#1754).
 
 ```bash
@@ -295,7 +295,7 @@ lastseek drain                         # online change feed
 lastseek add < records.jsonl           # an app feeding its own corpus
 ```
 
-Online `drain` follows `POST /v1/x/changes`. It is **bounded** (`--max-files`,
+Online `drain` follows `POST /app/x/changes`. It is **bounded** (`--max-files`,
 default 2000) and reports `remaining`, because an unbounded catch-up can take
 the machine down. A changed list id or a feed gap rebuilds the index.
 
@@ -439,7 +439,7 @@ Release qualification uses the existing `ci-required` workflow's explicit
 reopen and real classification-maintenance episode. Ordinary current-app
 operations remain required on every PR and main push. They run on the newest
 LastDB nightly, which is the gate, and on the newest stable LastDB release,
-which is advisory until a stable LastDB with app API 3 ships and does not
+which is advisory until a stable LastDB with app API 5 ships and does not
 block a merge. The capture records the
 actual baseline artifact identity, checksum and expiry outside Git; a historic
 artifact's expiry does not gate ordinary CI. Review the source-record digests,

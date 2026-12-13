@@ -13,7 +13,7 @@
 # every build. This app proves itself on a released LastDB, here. The two jobs
 # that run the app on a node (`node`, `signed-dev-install`) run on the newest
 # stable release and on the newest nightly. For `node`, the nightly leg is the
-# gate. Stable lane advisory until a stable LastDB with app API 3 ships;
+# gate. Stable lane advisory until a stable LastDB with app API 5 ships;
 # re-require it after that release. A stable failure does not fail
 # `ci-required` and does not block a merge. `signed-dev-install` is unchanged:
 # the stable leg is the gate and the nightly leg is a warning. `publish` takes
@@ -26,7 +26,7 @@
 #                  manifest prepare/probe first, then ordinary command captures,
 #                  pinned-source upgrade/reopen and supported policy maintenance.
 #                  Nightly LastDB (gate). Stable LastDB is advisory until a
-#                  stable LastDB with app API 3 ships.
+#                  stable LastDB with app API 5 ships.
 #   signed-dev-install  explicit accepted-main dispatch: fresh actual DEV install.
 #                  Stable LastDB (gate) and nightly LastDB (warning)
 #   app-ci-rules   the app CI rules lint, an error for this repo
@@ -81,7 +81,7 @@ jobs:
       fail-fast: false
       matrix:
         lastdb: [stable, nightly]
-    # Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release.
+    # Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release.
     continue-on-error: ${{ matrix.lastdb == 'stable' }}
     # LastDB releases only the Apple silicon build.
     runs-on: macos-15
@@ -174,12 +174,12 @@ jobs:
             echo "## LastSeek native operations on LastDB $LASTDB_CHANNEL"
             echo
             echo "App \`$GITHUB_SHA\` on LastDB $LASTDB_CHANNEL \`${LASTDB_VERSION:-not fetched}\` (\`${LASTDB_REVISION:-not fetched}\`), a fresh \`lastdb dev\` node: $JOB_RESULT."
-            echo "Nightly is the gate. Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release."
+            echo "Nightly is the gate. Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Warn when the stable lane breaks this app
         if: ${{ failure() && matrix.lastdb == 'stable' }}
         run: |
-          echo "::warning title=LastDB stable::LastSeek does not pass on the newest LastDB stable. Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release."
+          echo "::warning title=LastDB stable::LastSeek does not pass on the newest LastDB stable. Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
 
   signed-dev-install:
     name: lastseek-signed-dev-install on LastDB ${{ matrix.lastdb }}
@@ -289,7 +289,7 @@ jobs:
     steps:
       # A matrix job with continue-on-error on its stable leg reports success
       # here when only that leg fails: the nightly leg decides.
-      # Stable lane advisory until a stable LastDB with app API 3 ships; re-require it after that release.
+      # Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release.
       - name: Require every gate job to pass
         env:
           CHECK_RESULT: ${{ needs.check.result }}
