@@ -384,6 +384,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "httparse"
+version = "1.10.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6dbf3de79e51f3d586ab4cb9d5c3e2c14aa28ed23d180cf89b4df0454a69cc87"
+
+[[package]]
 name = "icu_collections"
 version = "2.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -519,10 +525,11 @@ dependencies = [
 
 [[package]]
 name = "lastdb_app_client"
-version = "5.1.2"
+version = "5.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a186f15e0f7c9e7cf99710dc7254922342c9d0a0c9ad6c15fd9d2644df903580"
+checksum = "97bc8f384fc0a6cdc7ff02f2834cb7497daddb24f3d32de4909b2a82160a2f0f"
 dependencies = [
+ "httparse",
  "lastdb_api",
  "serde",
  "serde_json",
@@ -530,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "lastseek"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "fastembed",
  "fs2",
