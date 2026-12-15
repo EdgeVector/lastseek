@@ -1,36 +1,8 @@
 # Merge gate and artifact publish for lastseek. Gate of record: GitHub (2026-09-30).
-# `check` runs scripts/ci.sh: fmt, clippy and a build with default features
-# (no `neural` in this source gate). The native node operation uses the real
-# neural model prepared through the manifest. `ci-required`
-# is the one required check. `publish` runs only on a push to main, after
-# ci-required, and builds the feature-complete darwin-arm64 binary on a macOS
-# runner. Package upload does not update the signed PROD next listing: the
-# separate publish-app workflow qualifies the exact accepted source through
-# a fresh signed DEV installation before its existing PROD-next publisher runs.
-# Stable/local promotion remains the owner's manually reviewed operation.
-#
-# Which LastDB (Tom, 2026-12-07): LastDB keeps the app contract and proves it on
-# every build. This app proves itself on a released LastDB, here. The two jobs
-# that run the app on a node (`node`, `signed-dev-install`) run on the newest
-# stable release and on the newest nightly. For `node`, the nightly leg is the
-# gate. Stable lane advisory until a stable LastDB with app API 5 ships;
-# re-require it after that release. A stable failure does not fail
-# `ci-required` and does not block a merge. `signed-dev-install` is unchanged:
-# the stable leg is the gate and the nightly leg is a warning. `publish` takes
-# nothing from either leg. This app does not build LastDB and has no scheduled
-# run for LastDB changes.
-#
-# Jobs:
-#   check          fmt, clippy and a default-feature build (scripts/ci.sh)
-#   node           the feature-complete program on a real node from `lastdb dev`:
-#                  manifest prepare/probe first, then ordinary command captures,
-#                  pinned-source upgrade/reopen and supported policy maintenance.
-#                  Nightly LastDB (gate). Stable LastDB is advisory until a
-#                  stable LastDB with app API 5 ships.
-#   signed-dev-install  explicit accepted-main dispatch: fresh actual DEV install.
-#                  Stable LastDB (gate) and nightly LastDB (warning)
-#   app-ci-rules   the app CI rules lint, an error for this repo
-#   publish        main only: build and upload the registry package
+# `check` runs scripts/ci.sh. Product gates call shared app-lastdb-gates (nightly
+# required, stable waiting-for-stable). `signed-dev-install` qualifies accepted main
+# after publication; stable is the gate there and nightly is advisory. `publish`
+# builds the registry package on main only.
 name: ci-required
 
 on:
@@ -75,111 +47,12 @@ jobs:
       - name: Lint the pinned public SDK operator
         run: cargo clippy --locked --example capture_sdk -- -D warnings
 
-  node:
-    name: index, search and status on LastDB ${{ matrix.lastdb }}
-    strategy:
-      fail-fast: false
-      matrix:
-        lastdb: [stable, nightly]
-    # Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release.
-    continue-on-error: ${{ matrix.lastdb == 'stable' }}
-    # LastDB releases only the Apple silicon build.
-    runs-on: macos-15
+  product-gates:
+    name: LastDB product gates
+    permissions:
+      contents: read
     if: ${{ github.event_name != 'workflow_dispatch' || inputs.phase != 'signed-dev' }}
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Cache the feature-complete build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: lastseek-neural-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
-          restore-keys: lastseek-neural-${{ runner.os }}-
-      - name: Build LastSeek with the embedding model enabled
-        run: cargo build --locked --release --features neural --bin lastseek --example capture_sdk
-      - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }} (programs only)
-        id: lastdb
-        uses: EdgeVector/.github/lastdb-node@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
-        with:
-          channel: ${{ matrix.lastdb }}
-          start: "false"
-      - name: Put lastdb on PATH
-        env:
-          LASTDB_BIN: ${{ steps.lastdb.outputs.bin }}
-        run: echo "$LASTDB_BIN" >> "$GITHUB_PATH"
-      - name: Start a node and install the app
-        run: |
-          set -euo pipefail
-          lastdb dev up --json
-          lastdb dev install owner "$PWD"
-      - name: Prepare the default model and probe the restricted app as declared
-        run: |
-          set -euo pipefail
-          lastdb dev exec --as-app lastseek owner -- bash scripts/run-manifest-steps.sh prepare probe
-      - name: Capture ordinary native app operations
-        env:
-          LASTSEEK_BIN: ${{ github.workspace }}/dist/lastseek
-          LASTSEEK_OPERATION_CAPTURE: ${{ runner.temp }}/lastseek-operations
-          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
-          CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
-          CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
-          CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
-          CAPTURE_LASTDB_SHA256: ${{ steps.lastdb.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          lastdb dev exec --as-app lastseek owner -- bash scripts/app-check.sh
-      - name: Capture preserved source/index state and actual policy maintenance
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'candidate' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
-          CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
-          CAPTURE_LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
-          CAPTURE_LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
-          CAPTURE_LASTDB_SHA256: ${{ steps.lastdb.outputs.sha256 }}
-        run: python3 scripts/capture-upgrade.py --phase candidate --output-dir "$RUNNER_TEMP/lastseek-upgrade"
-      - name: Stop the node and delete its session
-        if: ${{ always() }}
-        run: |
-          if [ -f "$RUNNER_TEMP/lastseek-operations/cleanup-unverified" ]; then
-            lastdb dev down
-            echo 'App builder cleanup is unverified; generated data retained.' >&2
-            exit 1
-          fi
-          lastdb dev down --delete
-      - name: Retain native operation captures for manual review
-        if: ${{ always() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: lastseek-operations-${{ matrix.lastdb }}-${{ github.run_id }}-${{ github.run_attempt }}
-          path: |
-            ${{ runner.temp }}/lastseek-operations/
-            ${{ runner.temp }}/lastseek-upgrade/
-          retention-days: 14
-          if-no-files-found: warn
-      - name: Say which LastDB ran
-        if: ${{ always() }}
-        env:
-          LASTDB_CHANNEL: ${{ matrix.lastdb }}
-          LASTDB_VERSION: ${{ steps.lastdb.outputs.version }}
-          LASTDB_REVISION: ${{ steps.lastdb.outputs.revision }}
-          JOB_RESULT: ${{ job.status }}
-        run: |
-          {
-            echo "## LastSeek native operations on LastDB $LASTDB_CHANNEL"
-            echo
-            echo "App \`$GITHUB_SHA\` on LastDB $LASTDB_CHANNEL \`${LASTDB_VERSION:-not fetched}\` (\`${LASTDB_REVISION:-not fetched}\`), a fresh \`lastdb dev\` node: $JOB_RESULT."
-            echo "Nightly is the gate. Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
-          } >> "$GITHUB_STEP_SUMMARY"
-      - name: Warn when the stable lane breaks this app
-        if: ${{ failure() && matrix.lastdb == 'stable' }}
-        run: |
-          echo "::warning title=LastDB stable::LastSeek does not pass on the newest LastDB stable. Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release."
+    uses: ./.github/workflows/product-gates.yml
 
   signed-dev-install:
     name: lastseek-signed-dev-install on LastDB ${{ matrix.lastdb }}
@@ -187,10 +60,8 @@ jobs:
       fail-fast: false
       matrix:
         lastdb: [stable, nightly]
-    # The stable LastDB is the gate. The nightly is a warning. The job only reads
-    # the signed DEV listing and installs it on its own fresh node; it publishes nothing.
+    # The stable LastDB is the gate. The nightly is a warning (not the development gate).
     continue-on-error: ${{ matrix.lastdb == 'nightly' }}
-    # app-ci-rules-ok: signed publication must be accepted main; candidate operations and the same operator remain available on PR branches
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'signed-dev' && github.ref == 'refs/heads/main' }}
     runs-on: macos-15
     timeout-minutes: 20
@@ -218,7 +89,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$EXPECTED_APP_SHA"
       - name: Fetch and verify the newest LastDB ${{ matrix.lastdb }} (programs only)
         id: lastdb
-        uses: EdgeVector/.github/lastdb-node@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+        uses: EdgeVector/.github/lastdb-node@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
         with:
           channel: ${{ matrix.lastdb }}
           start: "false"
@@ -273,44 +144,41 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: EdgeVector/.github/app-ci-rules@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+      - uses: EdgeVector/.github/app-ci-rules@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
         with:
           fail-on-findings: "true"
       - name: Check that CI points down the layers
-        uses: EdgeVector/.github/repo-layer-check@a8f003dbf8c78e56dfa5801ea0435be74965c5dc
+        uses: EdgeVector/.github/repo-layer-check@e22b2966208e1fda42e1cee1a8c5ddff53d5bb6b
         with:
           fail-on-findings: "true"
 
   ci-required:
     name: ci-required
     if: ${{ always() }}
-    needs: [check, node, app-ci-rules, signed-dev-install]
+    needs: [check, product-gates, app-ci-rules, signed-dev-install]
     runs-on: ubuntu-24.04
     steps:
-      # A matrix job with continue-on-error on its stable leg reports success
-      # here when only that leg fails: the nightly leg decides.
-      # Stable lane advisory until a stable LastDB with app API 5 ships; re-require it after that release.
       - name: Require every gate job to pass
         env:
           CHECK_RESULT: ${{ needs.check.result }}
-          NODE_RESULT: ${{ needs.node.result }}
+          GATES_RESULT: ${{ needs.product-gates.result }}
           RULES_RESULT: ${{ needs.app-ci-rules.result }}
           SIGNED_RESULT: ${{ needs.signed-dev-install.result }}
           PHASE: ${{ github.event_name == 'workflow_dispatch' && inputs.phase || 'candidate' }}
         run: |
-          echo "phase=$PHASE check=$CHECK_RESULT node=$NODE_RESULT signed-dev-install=$SIGNED_RESULT app-ci-rules=$RULES_RESULT"
-          test "$CHECK_RESULT" = "success"
-          test "$RULES_RESULT" = "success"
+          set -euo pipefail
+          echo "phase=$PHASE check=$CHECK_RESULT gates=$GATES_RESULT signed-dev-install=$SIGNED_RESULT app-ci-rules=$RULES_RESULT"
+          test "$CHECK_RESULT" = success
+          test "$RULES_RESULT" = success
           if [ "$PHASE" = signed-dev ]; then
             test "$SIGNED_RESULT" = success
           else
-            test "$NODE_RESULT" = success
+            test "$GATES_RESULT" = success
           fi
 
   publish:
     name: publish
     needs: [ci-required]
-    # app-ci-rules-ok: only the registry upload is limited to main; the same program is built and run on every pull request by the node job
     if: ${{ always() && needs.ci-required.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read
@@ -323,8 +191,6 @@ jobs:
           persist-credentials: false
 
       - name: Build
-        # cargo build --features neural (downloads ONNX Runtime binaries, never model
-        # weights), then the release script's own smoke checks (--help, --version).
         run: bash -euo pipefail -c "bash scripts/artifact-release.sh"
 
       - name: Pack the declared paths
