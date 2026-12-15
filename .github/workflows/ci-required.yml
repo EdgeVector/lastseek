@@ -62,6 +62,7 @@ jobs:
         lastdb: [stable, nightly]
     # The stable LastDB is the gate. The nightly is a warning (not the development gate).
     continue-on-error: ${{ matrix.lastdb == 'nightly' }}
+    # app-ci-rules-ok: signed-dev install is a main-only registry promotion path; PR gates use product-gates nightly.
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.phase == 'signed-dev' && github.ref == 'refs/heads/main' }}
     runs-on: macos-15
     timeout-minutes: 20
@@ -179,6 +180,7 @@ jobs:
   publish:
     name: publish
     needs: [ci-required]
+    # app-ci-rules-ok: registry publish runs only from protected main after ci-required passes.
     if: ${{ always() && needs.ci-required.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     permissions:
       contents: read

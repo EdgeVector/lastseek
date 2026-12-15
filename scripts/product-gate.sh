@@ -6,7 +6,6 @@ test -n "${LASTDB_BIN:-}"
 export PATH="$LASTDB_BIN:$PATH"
 
 capture_root="$RUNNER_TEMP/lastseek-operations"
-mkdir -p "$capture_root"
 
 lastdb dev up --json
 lastdb dev install owner "$PWD"
