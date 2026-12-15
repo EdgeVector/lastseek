@@ -1,0 +1,23 @@
+name: LastSeek product gates
+
+# Thin caller of shared LastDB dual gates (Tom, 2026-12-15).
+# Development (nightly) is required for merges via ci-required.
+# Release (stable) waits neutrally when Homebrew is behind app_api_version.
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lastdb-gates:
+    name: LastDB product gates
+    permissions:
+      contents: read
+    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@d449647f04e8ff727484074a7ec23053bc2d6d7e
+    with:
+      setup-command: bash ci/gates_prepare.sh
+      command: bash scripts/product-gate.sh
+      timeout-minutes: 20
+      required-job-name: lastseek-product-gates-required
