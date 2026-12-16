@@ -68,7 +68,7 @@ start a first build.
   --coverage-floor F
                minimum vectors/source ratio for healthy (default: 0.95)
 
-`drain` follows POST /app/x/changes on an online index. --max-files (default
+`drain` follows POST /app/v6/x/changes on an online index. --max-files (default
 2000) caps change events per call and the reply reports `remaining`.
 
 `--schema` accepts a readable name (Card), a schema identity hash, or a
@@ -85,11 +85,11 @@ else ~/.lastseek/models/bge-small-en-v1.5, else the install's
 share/lastseek/models/bge-small-en-v1.5 (the Homebrew formula puts it there),
 and requires a build with `--features neural`.
 
-The online drain follows POST /app/x/changes and reads records with POST /app/read.
+The online drain follows POST /app/v6/x/changes and reads records with POST /app/v6/read.
 It sends X-LastDB-App when LASTDB_APP is lastseek. With LASTDB_APP unset it
 sends no app id. Another app's id is ignored, and so is that app's
 LASTDB_SOCKET_PATH. `lastseek rebuild` lists a schema's keys with a keys_only
-POST /app/read.
+POST /app/v6/read.
 ";
 
 fn home(args: &[String]) -> std::path::PathBuf {

@@ -105,7 +105,7 @@ def stop_group(process):
 
 
 def source_items(slugs):
-    return [{"schema": SCHEMA, "key": {"hash": slug}} for slug in slugs]
+    return [{"kind": "key", "schema": SCHEMA, "key": {"hash": slug}} for slug in slugs]
 
 
 def seed(capture, socket, suffix):
@@ -227,7 +227,7 @@ def main():
     (output / "context.json").write_text(json.dumps({
         "workflow_source": os.environ["GITHUB_SHA"], "run_id": os.environ["GITHUB_RUN_ID"],
         "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
-        "operator": {"sdk": "lastdb_app_client=5.1.3", "response_kind": "contract reply serialization",
+        "operator": {"sdk": "lastdb_app_client=7.9.0", "response_kind": "contract reply serialization",
                      "binary_sha256": sha256(Path(os.environ["CAPTURE_SDK_BINARY"]))},
         "lastdb": {key: os.environ.get(f"CAPTURE_LASTDB_{key.upper()}")
                    for key in ("tag", "version", "revision", "sha256")},

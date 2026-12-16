@@ -152,12 +152,10 @@ fn position(cursor: &str) -> Result<u64, LastSeekError> {
 /// every schema's entries, so a quiet page still says how far it looked.
 fn next_change(after: u64, schemas: &[String]) -> Result<Probe, LastSeekError> {
     let client = lastseek::connect(None)?;
-    let request = ChangesRequest {
-        after: Some(after),
-        limit: Some(PROBE),
-        schemas: Some(schemas.to_vec()),
-        ..ChangesRequest::default()
-    };
+    let mut request = ChangesRequest::new();
+    request.after = Some(after);
+    request.limit = Some(PROBE);
+    request.schemas = Some(schemas.to_vec());
     let page = client
         .changes(&request, &CallOptions::NONE)
         .map_err(|error| LastSeekError::Unreachable(error.to_string()))?;

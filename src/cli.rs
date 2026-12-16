@@ -224,7 +224,7 @@ separate --home for each app's index.
         usage: "\
 lastseek drain [--home DIR] [--lastdb-socket PATH] [--max-files N]
 
-Follows POST /app/x/changes on an online index. BOUNDED: --max-files defaults
+Follows POST /app/v6/x/changes on an online index. BOUNDED: --max-files defaults
 to 2000 and `remaining` reports what the cap left behind.
 
 Requires a prior `lastseek rebuild` or `lastseek index --app`. The socket is
