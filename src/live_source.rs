@@ -1,6 +1,6 @@
 //! Read LastDB through the app API, with the `lastdb_app_client` crate.
 //!
-//! The live feed is `POST /app/x/changes`. Current records are `POST /app/read`.
+//! The live feed is `POST /app/v6/x/changes`. Current records are `POST /app/v6/read`.
 //! A rebuild lists a schema's keys with a `keys_only` read that names no key,
 //! because the changes list keeps only its newest entries and so does not
 //! yield every live key.
@@ -8,8 +8,8 @@
 use crate::ingest::KeyValue;
 use crate::LastSeekError;
 use lastdb_api::{
-    DatabasesSchemasRequest, KeyInput, OnlyTrue, ReadByKey, ReadKeyList, ReadKeysPage,
-    ReadRecordsPage, SchemaName,
+    DatabasesSchemasRequest, KeyInput, ReadByKey, ReadKeyList, ReadKeysPage, ReadRecordsPage,
+    SchemaName,
 };
 use lastdb_app_client::{
     ApiError, CallOptions, ChangesRequest, Client, Error as ClientError, ReadItem, ReadRequest,
@@ -62,10 +62,9 @@ impl Key {
     }
 
     fn wire(&self) -> KeyInput {
-        KeyInput {
-            hash: self.hash.clone(),
-            range: self.range.clone(),
-        }
+        let mut key = KeyInput::new(self.hash.clone());
+        key.range = self.range.clone();
+        key
     }
 }
 
@@ -193,20 +192,18 @@ pub(crate) fn lastdb(error: ClientError) -> LastSeekError {
 pub(crate) fn catalog(client: &Client) -> Result<(Vec<u8>, String), LastSeekError> {
     // Only the full definitions carry current field classifications. This
     // read uses the app's existing schema read grants, never administration.
-    let request = DatabasesSchemasRequest {
-        include_full: Some(true),
-        ..DatabasesSchemasRequest::default()
-    };
+    let mut request = DatabasesSchemasRequest::new();
+    request.include_full = Some(true);
     let catalog = client
         .databases_schemas_action(&request, &CallOptions::NONE)
         .map_err(|error| match error.api() {
             Some(api) if api.is_permission_denied() => LastSeekError::SchemaMetadataRefused(error),
             _ => lastdb(error),
         })?;
-    if !catalog.ok || !catalog.full_included {
+    if !catalog.ready || !catalog.full_included {
         return Err(invalid("LastDB did not confirm full schema metadata"));
     }
-    if catalog.count != catalog.schemas.len() {
+    if catalog.next_cursor.is_some() || catalog.count != catalog.schemas.len() {
         return Err(invalid(
             "LastDB returned an incomplete schema metadata list",
         ));
@@ -251,7 +248,7 @@ impl Source<'_> {
     /// node) is answered inside HTTP 200, so the list is sent again here with
     /// the same policy.
     fn read(&self, reads: Vec<ReadItem>) -> Result<Vec<ReadResult>, LastSeekError> {
-        let request = ReadRequest { reads };
+        let request = ReadRequest::new(reads);
         let retry = Retry::DEFAULT;
         let mut run = 1u32;
         loop {
@@ -273,13 +270,10 @@ impl Source<'_> {
 
     /// One page of a schema's primary keys. The last page has no cursor.
     pub(crate) fn keys(&self, schema: &str, cursor: Option<&str>) -> Result<Keys, LastSeekError> {
-        let read = ReadItem::KeyList(ReadKeyList {
-            database: None,
-            schema: SchemaName(schema.to_owned()),
-            keys_only: OnlyTrue,
-            limit: Some(KEY_PAGE),
-            cursor: cursor.map(str::to_owned),
-        });
+        let mut list = ReadKeyList::new(SchemaName(schema.to_owned()));
+        list.limit = Some(KEY_PAGE);
+        list.cursor = cursor.map(str::to_owned);
+        let read = ReadItem::KeyList(list);
         let mut answers = self.read(vec![read])?.into_iter();
         let (Some(answer), None) = (answers.next(), answers.next()) else {
             return Err(invalid("LastDB returned a key list of the wrong length"));
@@ -297,6 +291,7 @@ impl Source<'_> {
                     envelope.error.code.as_str()
                 )))
             }
+            _ => return Err(invalid("LastDB returned an unknown key list result")),
         };
         let mut keys = Vec::with_capacity(page.keys.len());
         for key in page.keys {
@@ -336,19 +331,7 @@ impl Source<'_> {
         }
         let reads: Vec<ReadItem> = keys
             .iter()
-            .map(|key| {
-                ReadItem::ByKey(ReadByKey {
-                    database: None,
-                    schema: SchemaName(schema.to_owned()),
-                    key: key.wire(),
-                    via: None,
-                    limit: None,
-                    cursor: None,
-                    keys_only: None,
-                    file: None,
-                    file_dir: None,
-                })
-            })
+            .map(|key| ReadItem::ByKey(ReadByKey::new(SchemaName(schema.to_owned()), key.wire())))
             .collect();
         let answers = self.read(reads)?;
         if answers.len() != keys.len() {
@@ -369,6 +352,7 @@ impl Source<'_> {
                         envelope.error.code.as_str()
                     )))
                 }
+                _ => return Err(invalid("LastDB returned an unknown record result")),
             };
             if page.records.is_empty() {
                 continue;
@@ -404,12 +388,10 @@ impl Source<'_> {
         if schemas.is_empty() {
             return Err(invalid("a changes read needs the schemas LastSeek indexes"));
         }
-        let request = ChangesRequest {
-            after: Some(after),
-            limit: Some(limit),
-            schemas: Some(schemas.to_vec()),
-            ..ChangesRequest::default()
-        };
+        let mut request = ChangesRequest::new();
+        request.after = Some(after);
+        request.limit = Some(limit);
+        request.schemas = Some(schemas.to_vec());
         let reply = self
             .0
             .changes(&request, &CallOptions::NONE)

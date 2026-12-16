@@ -1,7 +1,7 @@
 {
   "app_id": "lastseek",
-  "app_api_version": 5,
-  "version": "0.7.3",
+  "app_api_version": 6,
+  "version": "0.8.0",
   "skills": {
     "lastseek-search-records": {
       "path": "skills/lastseek-search-records/SKILL.md",
@@ -27,71 +27,67 @@
       "name": "brain/Design",
       "descriptive_name": "Design",
       "purpose_statement": "Design",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -99,85 +95,82 @@
       "name": "brain/Task",
       "descriptive_name": "Task",
       "purpose_statement": "Task",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "parent_design_slug",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "parent_design_slug": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "parent_design_slug": "the slug of the parent design of a knowledge task; empty when no parent is assigned",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "parent_design_slug": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
         },
         "parent_design_slug": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the slug of the parent design of a knowledge task; empty when no parent is assigned",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -185,71 +178,67 @@
       "name": "brain/Concept",
       "descriptive_name": "Concept",
       "purpose_statement": "Reusable framework, pattern, or protocol recorded for cross-session reuse",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -257,71 +246,67 @@
       "name": "brain/Preference",
       "descriptive_name": "Preference",
       "purpose_statement": "User-stated directive applied across future decisions",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -329,71 +314,67 @@
       "name": "brain/Reference",
       "descriptive_name": "Reference",
       "purpose_statement": "Pointer to an external resource useful for future lookup",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -401,71 +382,67 @@
       "name": "brain/Agent",
       "descriptive_name": "Agent",
       "purpose_statement": "Persistent assistant identity with role and behavior conventions",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -473,71 +450,67 @@
       "name": "brain/Project",
       "descriptive_name": "Project",
       "purpose_statement": "Active in-flight feature work tracked over its lifecycle",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -545,71 +518,67 @@
       "name": "brain/Spike",
       "descriptive_name": "Spike",
       "purpose_statement": "Time-boxed investigation or exploration with a defined conclusion",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -617,71 +586,67 @@
       "name": "brain/Sop",
       "descriptive_name": "Sop",
       "purpose_statement": "Standard operating procedure: a repeatable step-by-step process an agent follows to perform a recurring task",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -689,87 +654,87 @@
       "name": "brain/Decision",
       "descriptive_name": "Decision",
       "purpose_statement": "A call a human made — the choice, its rationale, and outcome — kept as an auditable trail",
-      "schema_type": "Hash",
-      "fields": [
-        "knowledge_record_slug",
-        "knowledge_record_title",
-        "knowledge_record_markdown",
-        "knowledge_record_status",
-        "north_star_slug",
-        "decision_gate_slug",
-        "decision_maker_identifier",
-        "decision_date_text",
-        "knowledge_record_tag_labels",
-        "knowledge_record_created_at",
-        "knowledge_record_updated_at"
-      ],
-      "field_types": {
-        "knowledge_record_slug": "String",
-        "knowledge_record_title": "String",
-        "knowledge_record_markdown": "String",
-        "knowledge_record_status": "String",
-        "north_star_slug": "String",
-        "decision_gate_slug": "String",
-        "decision_maker_identifier": "String",
-        "decision_date_text": "String",
-        "knowledge_record_tag_labels": {
-          "Array": "String"
-        },
-        "knowledge_record_created_at": "DateTime",
-        "knowledge_record_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "knowledge_record_title": "the one-line title of a knowledge record",
-        "knowledge_record_markdown": "the Markdown text of a knowledge record",
-        "knowledge_record_status": "the lifecycle status of a knowledge record, interpreted by its record type",
-        "north_star_slug": "the slug of the North Star that owns the outcome; empty when no North Star is assigned",
-        "decision_gate_slug": "the slug of the decision gate that a decision clears; empty when no gate is assigned",
-        "decision_maker_identifier": "the person or agent identifier supplied as the maker of a decision",
-        "decision_date_text": "the date text supplied by the decision author; an empty value denotes no supplied date",
-        "knowledge_record_tag_labels": "the freeform tag labels attached to a knowledge record",
-        "knowledge_record_created_at": "the RFC 3339 instant when a knowledge record was created",
-        "knowledge_record_updated_at": "the RFC 3339 instant when a knowledge record was last updated"
-      },
-      "field_classifications": {
-        "knowledge_record_title": [
-          "word"
-        ],
-        "knowledge_record_markdown": [
-          "word"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "knowledge_record_slug": 1,
-        "knowledge_record_title": 1,
-        "knowledge_record_markdown": 1,
-        "knowledge_record_status": 1,
-        "north_star_slug": 1,
-        "decision_gate_slug": 1,
-        "decision_maker_identifier": 1,
-        "decision_date_text": 1,
-        "knowledge_record_tag_labels": 1,
-        "knowledge_record_created_at": 1,
-        "knowledge_record_updated_at": 1
-      },
-      "field_keys": {
-        "knowledge_record_updated_at": {
-          "sorted": "largest_first"
+      "fields": {
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "version": 1
+        },
+        "knowledge_record_title": {
+          "type": "string",
+          "description": "the one-line title of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "knowledge_record_markdown": {
+          "type": "string",
+          "description": "the Markdown text of a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
         },
         "knowledge_record_status": {
-          "alternate_key": {
-            "order_by": [
-              {
-                "field": "knowledge_record_updated_at",
-                "order": "largest_first"
-              }
-            ]
-          }
+          "type": "string",
+          "key": {
+            "alternate_key": {
+              "order_by": [
+                {
+                  "field": "knowledge_record_updated_at",
+                  "order": "largest_first"
+                }
+              ]
+            }
+          },
+          "description": "the lifecycle status of a knowledge record, interpreted by its record type",
+          "version": 1
+        },
+        "north_star_slug": {
+          "type": "string",
+          "description": "the slug of the North Star that owns the outcome; empty when no North Star is assigned",
+          "version": 1
+        },
+        "decision_gate_slug": {
+          "type": "string",
+          "description": "the slug of the decision gate that a decision clears; empty when no gate is assigned",
+          "version": 1
+        },
+        "decision_maker_identifier": {
+          "type": "string",
+          "description": "the person or agent identifier supplied as the maker of a decision",
+          "version": 1
+        },
+        "decision_date_text": {
+          "type": "string",
+          "description": "the date text supplied by the decision author; an empty value denotes no supplied date",
+          "version": 1
+        },
+        "knowledge_record_tag_labels": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the freeform tag labels attached to a knowledge record",
+          "version": 1
+        },
+        "knowledge_record_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when a knowledge record was created",
+          "version": 1
+        },
+        "knowledge_record_updated_at": {
+          "type": "date_time",
+          "key": {
+            "sorted": "largest_first"
+          },
+          "description": "the RFC 3339 instant when a knowledge record was last updated",
+          "version": 1
         }
       }
     },
@@ -777,78 +742,76 @@
       "name": "brain/BrainAttachmentIndex",
       "descriptive_name": "BrainAttachmentIndex",
       "purpose_statement": "Per-record list of file attachments on an fbrain knowledge record; filename metadata is searchable, attachment content is not",
-      "schema_type": "Hash",
-      "fields": [
-        "attachment_lookup_key",
-        "knowledge_record_type",
-        "knowledge_record_slug",
-        "attachment_file_names",
-        "attachment_metadata_list_json",
-        "attachment_list_created_at",
-        "attachment_list_updated_at"
-      ],
-      "field_types": {
-        "attachment_lookup_key": "String",
-        "knowledge_record_type": "String",
-        "knowledge_record_slug": "String",
-        "attachment_file_names": {
-          "Array": "String"
-        },
-        "attachment_metadata_list_json": "String",
-        "attachment_list_created_at": "DateTime",
-        "attachment_list_updated_at": "DateTime"
-      },
-      "field_descriptions": {
-        "attachment_lookup_key": "the attachment-list key __attidx__ followed by the SHA-256 digest of the owning record type and slug",
-        "knowledge_record_type": "the record type that names one kind of knowledge record",
-        "knowledge_record_slug": "the stable slug that identifies a knowledge record within its record type",
-        "attachment_file_names": "the file names attached to a knowledge record",
-        "attachment_metadata_list_json": "a JSON-encoded list of attachment names, file references, sizes, media types and added times",
-        "attachment_list_created_at": "the RFC 3339 instant when an attachment metadata list was created",
-        "attachment_list_updated_at": "the RFC 3339 instant when an attachment metadata list was last updated"
-      },
-      "field_classifications": {
-        "attachment_lookup_key": [
-          "no_index",
-          "metadata"
-        ],
-        "knowledge_record_type": [
-          "no_index",
-          "metadata"
-        ],
-        "knowledge_record_slug": [
-          "no_index",
-          "metadata"
-        ],
-        "attachment_file_names": [
-          "word"
-        ],
-        "attachment_metadata_list_json": [
-          "no_index",
-          "metadata"
-        ],
-        "attachment_list_created_at": [
-          "no_index",
-          "metadata"
-        ],
-        "attachment_list_updated_at": [
-          "no_index",
-          "metadata"
-        ]
-      },
       "record_keys": {
         "primary": {
           "kind": "hash"
         }
       },
-      "field_versions": {
-        "attachment_lookup_key": 1,
-        "knowledge_record_type": 1,
-        "knowledge_record_slug": 1,
-        "attachment_file_names": 1,
-        "attachment_metadata_list_json": 1,
-        "attachment_list_created_at": 1,
-        "attachment_list_updated_at": 1
+      "fields": {
+        "attachment_lookup_key": {
+          "type": "string",
+          "description": "the attachment-list key __attidx__ followed by the SHA-256 digest of the owning record type and slug",
+          "classifications": [
+            "no_index",
+            "metadata"
+          ],
+          "version": 1
+        },
+        "knowledge_record_type": {
+          "type": "string",
+          "description": "the record type that names one kind of knowledge record",
+          "classifications": [
+            "no_index",
+            "metadata"
+          ],
+          "version": 1
+        },
+        "knowledge_record_slug": {
+          "type": "string",
+          "description": "the stable slug that identifies a knowledge record within its record type",
+          "classifications": [
+            "no_index",
+            "metadata"
+          ],
+          "version": 1
+        },
+        "attachment_file_names": {
+          "type": {
+            "array": "string"
+          },
+          "description": "the file names attached to a knowledge record",
+          "classifications": [
+            "word"
+          ],
+          "version": 1
+        },
+        "attachment_metadata_list_json": {
+          "type": "string",
+          "description": "a JSON-encoded list of attachment names, file references, sizes, media types and added times",
+          "classifications": [
+            "no_index",
+            "metadata"
+          ],
+          "version": 1
+        },
+        "attachment_list_created_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when an attachment metadata list was created",
+          "classifications": [
+            "no_index",
+            "metadata"
+          ],
+          "version": 1
+        },
+        "attachment_list_updated_at": {
+          "type": "date_time",
+          "description": "the RFC 3339 instant when an attachment metadata list was last updated",
+          "classifications": [
+            "no_index",
+            "metadata"
+          ],
+          "version": 1
+        }
       }
     }
   ],
@@ -878,7 +841,7 @@
           "python3",
           "scripts/registry-prepare.py"
         ],
-        "timeout_s": 600
+        "timeout_ms": 600000
       }
     ],
     "probe": [
@@ -887,14 +850,14 @@
           "./dist/lastseek",
           "--help"
         ],
-        "timeout_s": 30
+        "timeout_ms": 30000
       },
       {
         "argv": [
           "bash",
           "scripts/registry-models.sh"
         ],
-        "timeout_s": 30
+        "timeout_ms": 30000
       }
     ],
     "links": [

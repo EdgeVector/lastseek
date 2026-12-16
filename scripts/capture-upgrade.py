@@ -22,12 +22,11 @@ from capture_baseline_package import BASELINE, REPO, baseline_package
 
 
 QUERY = "galactic narwhal"
-SCHEMA_FIELDS = (
-    "name", "descriptive_name", "purpose_statement", "schema_type", "record_keys", "file_required",
-    "fields", "field_classifications", "field_descriptions", "field_interest_categories",
-    "field_types", "field_keys", "field_hashes", "field_versions",
-    "field_declarations",
-)
+SCHEMA_FIELDS = ("name", "descriptive_name", "purpose_statement", "record_keys", "file_required")
+FIELD_PROPERTIES = {
+    "field_keys": "key", "field_descriptions": "description", "field_versions": "version",
+    "field_interest_categories": "interest_category", "field_classifications": "classifications",
+}
 
 
 class Session:
@@ -129,8 +128,19 @@ def policy_episode(capture, session, seek, slugs):
     field = "knowledge_record_slug"
     if field not in original.get("fields", []) or field in original["field_classifications"]:
         raise RuntimeError("the real existing field is not unclassified; no policy change attempted")
-    declaration = {key: original[key] for key in SCHEMA_FIELDS if key in original}
-    declaration["field_classifications"] = {**original["field_classifications"], field: ["no_index"]}
+    # The full catalog is a stored definition. API 6 accepts only declaration
+    # fields, with types, key marks and metadata grouped under each field.
+    declaration = {key: original[key] for key in SCHEMA_FIELDS if original.get(key) is not None}
+    fields = {}
+    for name in original["fields"]:
+        entry = {"type": original["field_types"][name]}
+        for source, target in FIELD_PROPERTIES.items():
+            value = (original.get(source) or {}).get(name)
+            if value is not None:
+                entry[target] = value
+        fields[name] = entry
+    fields[field]["classifications"] = ["no_index"]
+    declaration["fields"] = fields
     capture.api("policy-add-classification", session.socket, "databases",
                 {"action": "declare_schema", "app_id": "brain", "schema": declaration})
     after = capture.api("policy-after-full-metadata", session.socket, "databases",
@@ -212,7 +222,12 @@ def signed(capture, session, expected, context):
     if receipt.get("sha") != expected:
         raise RuntimeError("signed DEV install selected a different source; raw receipt is not retained")
     capture.builders.register(session.home / ".lastseek/apps/brain/index.log", current / "source/dist/lastseek")
-    context.update(installed_source=receipt["sha"], installed_version=receipt["version"],
+    version = receipt.get("version")
+    if type(version) is int and version == 1:
+        version = receipt.get("app_version")
+    if not isinstance(version, str) or not version:
+        raise RuntimeError("unsupported or incomplete install receipt")
+    context.update(installed_source=receipt["sha"], installed_version=version,
                    installed_access=receipt["listing"]["access"],
                    installed_binary_sha256=sha256(current / "source/dist/lastseek"))
     seek = lambda *args: session.installed(*args)
@@ -241,7 +256,7 @@ def main():
     if Path(os.environ["RUNNER_TEMP"]).resolve() not in output.parents:
         raise RuntimeError("capture output must stay under RUNNER_TEMP")
     output.mkdir(parents=True, mode=0o700, exist_ok=False)
-    operator_facts = {"sdk": "lastdb_app_client=5.1.3", "response_kind": "contract reply serialization",
+    operator_facts = {"sdk": "lastdb_app_client=7.9.0", "response_kind": "contract reply serialization",
                       "binary_sha256": sha256(Path(os.environ["CAPTURE_SDK_BINARY"]))}
     capture = Capture(project, output, os.environ)
     temporary = Path(tempfile.mkdtemp(prefix="ls-cap-", dir="/tmp")).resolve()
