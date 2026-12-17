@@ -18,7 +18,7 @@ import tempfile
 import uuid
 
 from capture_native import Capture, SCHEMA, seed, sha256, snapshot
-from capture_baseline_package import BASELINE, REPO, baseline_package
+from capture_historical import historical
 
 
 QUERY = "galactic narwhal"
@@ -54,13 +54,16 @@ class Session:
                 capture.environment.pop(key)
         capture.environment.update(HOME=str(home), LASTDB_CLOUD_ENV="dev", LASTSEEK_EMBEDDER="bge")
         self.home = home
+        self.cli = cli
+        self.prefix = ""
+        self.previous = None
 
     def command(self, *args):
-        return ["lastdb", "dev", "--session", self.name, *map(str, args)]
+        return [self.cli, "dev", "--session", self.name, *map(str, args)]
 
     def start(self):
         self.started = True
-        report = self.capture.run("session-up", self.command("up", "--json"))
+        report = self.capture.run(self.prefix + "session-up", self.command("up", "--json"))
         facts = json.loads(report.read_text())
         root = Path(facts["directory"])
         if (root.parent != self.home / ".local/state/lastdb/sessions"
@@ -81,7 +84,7 @@ class Session:
         return self.command("exec", "owner", "--", "lastdb", "app", "run", "lastseek", "lastseek", *args)
 
     def app_paths(self):
-        output = self.capture.run("native-app-paths", self.app(
+        output = self.capture.run(self.prefix + "native-app-paths", self.app(
             "python3", self.capture.project / "scripts/capture_native.py", "--app-paths"))
         facts = json.loads(output.read_text())
         data = Path(facts["app_data"])
@@ -96,7 +99,7 @@ class Session:
             stat = self.root.stat()
             if self.root.is_symlink() or (stat.st_dev, stat.st_ino, stat.st_uid) != self.root_identity:
                 raise RuntimeError("generated session root identity changed; native cleanup refused")
-        self.capture.run("session-cleanup", self.command("down", "--delete"))
+        self.capture.run(self.prefix + "session-cleanup", self.command("down", "--delete"))
         if self.root is None or self.root.exists() or self.root.is_symlink():
             raise RuntimeError("native cleanup did not establish generated session-root absence")
 
@@ -164,33 +167,51 @@ def policy_episode(capture, session, seek, slugs):
     capture.run("policy-search-after-rebuild", seek("search", "--app", "brain", "--schema", SCHEMA, "--k", "5", QUERY))
 
 
-def candidate(capture, session, context):
-    baseline = session.temporary / "baseline"
-    baseline.mkdir()
-    capture.run("baseline-git-init", ["git", "init", "-q", baseline])
-    capture.run("baseline-git-fetch", ["git", "-C", baseline, "fetch", "--depth", "1",
-                                      f"https://github.com/{REPO}.git", BASELINE])
-    capture.run("baseline-git-checkout", ["git", "-C", baseline, "checkout", "--detach", "FETCH_HEAD"])
-    revision = capture.run("baseline-source", ["git", "-C", baseline, "rev-parse", "HEAD"]).read_text().strip()
-    if revision != BASELINE:
-        raise RuntimeError("baseline source does not match the immutable source pin")
-    package = baseline_package(capture, baseline, session.temporary)
-    binary = baseline / "dist/lastseek"
-    capture.builders.register(session.home / ".lastseek/apps/brain/index.log", binary)
-    context.update(baseline_source=BASELINE, baseline_binary_sha256=sha256(binary),
-                   baseline_package=package)
+STABLE_SOURCE = "d7b88467f6205dff0a79b33c32db306b5f3ed75d"
+
+
+def stable_baseline(capture, session, context):
     session.start()
-    session.install(baseline, "install-baseline-declarations")
-    data = session.app_paths()
-    # Honest prior-release workaround, not evidence of candidate default install.
-    capture.run("baseline-legitimate-model-placement", session.app(
-        "python3", capture.project / "scripts/prepare-models.py", "--directory", data / "models/bge-small-en-v1.5"), timeout=600)
-    old = lambda *args: session.app(binary, *args)
-    capture.run("baseline-version", old("--version"))
+    capture.run("baseline-stable-install", session.command("exec", "owner", "--", "lastdb", "app", "install",
+                "lastseek", "--env", "prod", "--channel", "stable", "--accept-install", "--json"), timeout=660)
+    current = session.app_paths().parent / "current"
+    receipt = json.loads((current / "lastdb-app-install.json").read_text())
+    if (receipt.get("sha") != STABLE_SOURCE or receipt.get("app_version") != "0.8.0"
+            or receipt.get("channel") != "stable" or receipt.get("app_id") != "lastseek"):
+        raise RuntimeError("expected the signed 0.8.0 stable baseline, review the pin before another upgrade")
+    binary = current / "source/dist/lastseek"
+    context.update(baseline_source=STABLE_SOURCE, baseline_version="0.8.0",
+                   baseline_binary_sha256=sha256(binary))
+    capture.builders.register(session.home / ".lastseek/apps/brain/index.log", binary)
+    seek = lambda *args: session.installed(*args)
+    capture.run("baseline-version", seek("--version"))
     slugs = seed(capture, session.socket, session.name)
-    capture.run("baseline-index", old("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
-    snapshot(capture, session.socket, old, "baseline-before-upgrade", slugs)
-    capture.run("baseline-query", old("query", QUERY, "--home", session.home / ".lastseek/apps/brain", "--schema", SCHEMA, "--k", "5"))
+    capture.run("baseline-index", seek("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
+    snapshot(capture, session.socket, seek, "baseline-before-upgrade", slugs)
+    capture.run("baseline-query", seek("query", QUERY, "--home", session.home / ".lastseek/apps/brain",
+                "--schema", SCHEMA, "--k", "5"))
+    return slugs
+
+
+def require_preserved(capture, label):
+    def values(name):
+        rows = json.loads((capture.output / f"{name}.source-digests.json").read_text())
+        return [(r["key"], r["record_sha256"]) for r in rows]
+
+    if values("baseline-before-upgrade") != values(label):
+        raise RuntimeError(f"{label}: source keys or record contents changed across the upgrade")
+
+
+def candidate(capture, session, context):
+    manifest = json.loads((capture.project / "lastdb-app.json").read_text())
+    if manifest["version"] == "0.8.0":
+        context.update(baseline_version="0.3.5")
+        slugs = historical(capture, session, context, QUERY)
+    else:
+        if (manifest["app_api_version"] != 6 or not re.fullmatch(r"\d+\.\d+\.\d+", manifest["version"])
+                or tuple(map(int, manifest["version"].split("."))) <= (0, 8, 0)):
+            raise RuntimeError("review prior release support before changing the LastSeek API or version")
+        slugs = stable_baseline(capture, session, context)
     session.install(capture.project, "install-candidate-declarations")
     capture.run("candidate-native-prepare-and-probe", session.app(
         "bash", capture.project / "scripts/run-manifest-steps.sh", "prepare", "probe"), timeout=600)
@@ -209,6 +230,10 @@ def candidate(capture, session, context):
     snapshot(capture, session.socket, current, "candidate-after-reopen", slugs)
     capture.run("candidate-search-after-reopen", current("search", "--app", "brain", "--schema", SCHEMA, "--k", "5", QUERY))
     policy_episode(capture, session, current, slugs)
+    for label in ("candidate-before-further-writes", "candidate-ready", "candidate-after-reopen", "policy-after-rebuild"):
+        require_preserved(capture, label)
+    print(f"Preserved {len(slugs)} source keys and record digests from LastSeek {context['baseline_version']} "
+          f"to {manifest['version']} through reopen and policy rebuild.")
 
 
 def signed(capture, session, expected, context):
@@ -301,17 +326,20 @@ def main():
         except Exception as error:
             cleanup_safe = False
             failures.append(str(error))
-        try:
-            if not temporary_unchanged:
-                raise RuntimeError("cannot safely select native cleanup through a replaced home")
-            if session is not None and (capture.unverified_groups or not cleanup_safe):
-                capture.run("session-stop-retain-data", session.command("down"))
+        for owned in (session, session.previous if session else None):
+            if owned is None or not owned.started:
+                continue
+            try:
+                if not temporary_unchanged:
+                    raise RuntimeError("cannot safely select native cleanup through a replaced home")
+                if capture.unverified_groups or not cleanup_safe:
+                    capture.run(owned.prefix + "session-stop-retain-data", owned.command("down"))
+                    cleanup_safe = False
+                else:
+                    owned.cleanup()
+            except Exception as error:
                 cleanup_safe = False
-            elif session is not None:
-                session.cleanup()
-        except Exception as error:
-            cleanup_safe = False
-            failures.append(str(error))
+                failures.append(str(error))
         if capture.unverified_groups:
             cleanup_safe = False
             failures.append("owned foreground process-group absence is unverified; roots retained")
