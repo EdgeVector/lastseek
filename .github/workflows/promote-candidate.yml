@@ -1,0 +1,57 @@
+name: Qualify app on pending Homebrew release
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_version:
+        description: Exact pending Homebrew version (X.Y.Z)
+        required: true
+        type: string
+      next_sha:
+        description: Full app commit from the signed production next listing
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  checks: read
+  actions: read
+  attestations: read
+
+concurrency:
+  group: publish-app-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    # app-ci-rules-ok: only a protected main dispatch may publish a signed release
+    if: github.ref == 'refs/heads/main' && github.repository_owner == 'EdgeVector'
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      LASTDB_TELEMETRY: 'off'
+      HOMEBREW_NO_ANALYTICS: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the release, qualify the app and publish the signed commit
+        id: promotion
+        uses: EdgeVector/.github/app-promote-stable@73b26a38ae4b0f7de2a76200fc85d5c27afc70aa
+        with:
+          candidate-version: ${{ inputs.candidate_version }}
+          candidate-app-sha: ${{ inputs.next_sha }}
+          publish-key: ${{ secrets.LASTDB_PUBLISH_KEY }}
+          require-check-name: ci-required
+          require-main-tip: 'true'
+      - name: Require the exact verified release and app
+        env:
+          PROMOTED: ${{ steps.promotion.outputs.promoted }}
+          ACTUAL_APP: ${{ steps.promotion.outputs.sha }}
+          ACTUAL_RELEASE: ${{ steps.promotion.outputs.homebrew-lastdb-version }}
+          EXPECTED_APP: ${{ inputs.next_sha }}
+          EXPECTED_RELEASE: ${{ inputs.candidate_version }}
+        run: |
+          set -euo pipefail
+          [[ "$PROMOTED" == true && "$ACTUAL_APP" == "$EXPECTED_APP" && "$ACTUAL_RELEASE" == "$EXPECTED_RELEASE" ]]
