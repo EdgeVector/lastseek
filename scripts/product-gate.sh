@@ -5,7 +5,8 @@ cd "$(dirname "$0")/.."
 test -n "${LASTDB_BIN:-}"
 export PATH="$LASTDB_BIN:$PATH"
 
-capture_root="$RUNNER_TEMP/lastseek-operations"
+# app-lastdb-gates uploads this directory when upload-captures is true.
+capture_root="$RUNNER_TEMP/lastdb-captures/lastseek-operations"
 
 lastdb dev up --json
 lastdb dev install owner "$PWD"
@@ -31,12 +32,12 @@ try:
 except OSError:
     print("candidate")
     raise SystemExit
-print(event.get("inputs", {}).get("phase") or "candidate")
+print((event.get("inputs") or {}).get("phase") or "candidate")
 PY
 )"
 if [ "$phase" = candidate ] && [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ]; then
   export GH_TOKEN="${GITHUB_TOKEN:?}"
-  python3 scripts/capture-upgrade.py --phase candidate --output-dir "$RUNNER_TEMP/lastseek-upgrade"
+  python3 scripts/capture-upgrade.py --phase candidate --output-dir "$RUNNER_TEMP/lastdb-captures/lastseek-upgrade"
 fi
 
 if [ -f "$capture_root/cleanup-unverified" ]; then
