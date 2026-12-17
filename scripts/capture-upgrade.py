@@ -52,7 +52,8 @@ class Session:
         for key in list(capture.environment):
             if key.startswith(("LASTDB_", "LASTSEEK_")):
                 capture.environment.pop(key)
-        capture.environment.update(HOME=str(home), LASTDB_CLOUD_ENV="dev", LASTSEEK_EMBEDDER="bge")
+        capture.environment.update(HOME=str(home), XDG_STATE_HOME=str(home / ".local/state"),
+                                   LASTDB_CLOUD_ENV="dev", LASTSEEK_EMBEDDER="bge")
         self.home = home
         self.cli = cli
         self.prefix = ""
@@ -73,6 +74,8 @@ class Session:
         stat = root.stat()
         self.root_identity = (stat.st_dev, stat.st_ino, stat.st_uid)
         self.socket = facts["nodes"][0]["socket"]
+        if Path(self.socket).resolve(strict=True).parent != root / "owner" or not Path(self.socket).is_socket():
+            raise RuntimeError("native owner socket is outside the generated session")
 
     def install(self, source, label):
         self.capture.run(label, self.command("install", "owner", source))
@@ -149,6 +152,8 @@ def policy_episode(capture, session, seek, slugs):
     after = capture.api("policy-after-full-metadata", session.socket, "databases",
                         {"action": "schemas", "include_full": True})
     changed = real_full_schema(after)
+    if changed["field_classifications"] != {**original["field_classifications"], field: ["no_index"]}:
+        raise RuntimeError("the installed schema did not preserve the requested policy addition")
     (capture.output / "policy-maintenance-scope.json").write_text(json.dumps({
         "schema": SCHEMA, "field": field, "operation": "add previously absent no_index classification",
         "editing_limit": "public declare_schema cannot replace/remove existing classifications",
@@ -177,14 +182,17 @@ def stable_baseline(capture, session, context):
     current = session.app_paths().parent / "current"
     receipt = json.loads((current / "lastdb-app-install.json").read_text())
     if (receipt.get("sha") != STABLE_SOURCE or receipt.get("app_version") != "0.8.0"
-            or receipt.get("channel") != "stable" or receipt.get("app_id") != "lastseek"):
+            or receipt.get("channel") != "stable" or receipt.get("app_id") != "lastseek"
+            or receipt.get("trust") != "pinned" or receipt.get("inactive") is not False
+            or receipt.get("listing", {}).get("api_version") != 6):
         raise RuntimeError("expected the signed 0.8.0 stable baseline, review the pin before another upgrade")
     binary = current / "source/dist/lastseek"
-    context.update(baseline_source=STABLE_SOURCE, baseline_version="0.8.0",
+    context.update(baseline_source=STABLE_SOURCE, baseline_version="0.8.0", baseline_trust=receipt["trust"],
                    baseline_binary_sha256=sha256(binary))
     capture.builders.register(session.home / ".lastseek/apps/brain/index.log", binary)
     seek = lambda *args: session.installed(*args)
     capture.run("baseline-version", seek("--version"))
+    capture.run("baseline-default-model-probe", seek("--registry-probe"))
     slugs = seed(capture, session.socket, session.name)
     capture.run("baseline-index", seek("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
     snapshot(capture, session.socket, seek, "baseline-before-upgrade", slugs)
@@ -269,7 +277,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("upgrade capture runs only in GitHub Actions")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("candidate", "signed-dev"), required=True)
+    parser.add_argument("--phase", choices=("candidate", "signed-dev", "stable-baseline"), required=True)
     parser.add_argument("--expected-app-sha")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
@@ -284,7 +292,9 @@ def main():
     operator_facts = {"sdk": "lastdb_app_client=7.9.0", "response_kind": "contract reply serialization",
                       "binary_sha256": sha256(Path(os.environ["CAPTURE_SDK_BINARY"]))}
     capture = Capture(project, output, os.environ)
-    temporary = Path(tempfile.mkdtemp(prefix="ls-cap-", dir="/tmp")).resolve()
+    # Keep the old CLI's longest socket (contributor/folddb.sock.tmp)
+    # below 103 bytes so both native sessions stay inside this generated home.
+    temporary = Path(tempfile.mkdtemp(prefix="ls-", dir="/tmp")).resolve()
     stat = temporary.stat()
     temporary_identity = (stat.st_dev, stat.st_ino, stat.st_uid)
     session = None
@@ -305,6 +315,10 @@ def main():
         session = Session(capture, temporary)
         if args.phase == "candidate":
             candidate(capture, session, context)
+        elif args.phase == "stable-baseline":
+            context["scope"] = "signed stable baseline readiness only, no upgrade"
+            stable_baseline(capture, session, context)
+            print(f"Verified signed stable LastSeek 0.8.0 at {STABLE_SOURCE} in a separate generated home.")
         else:
             signed(capture, session, args.expected_app_sha, context)
     except Exception as error:
@@ -332,7 +346,7 @@ def main():
             try:
                 if not temporary_unchanged:
                     raise RuntimeError("cannot safely select native cleanup through a replaced home")
-                if capture.unverified_groups or not cleanup_safe:
+                if owned.root is None or capture.unverified_groups or not cleanup_safe:
                     capture.run(owned.prefix + "session-stop-retain-data", owned.command("down"))
                     cleanup_safe = False
                 else:

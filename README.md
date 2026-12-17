@@ -446,8 +446,9 @@ search index. The 0.24.0 one-time move tool copies generated records to
 a fresh home and verifies them. The new owner re-signs them. Compare
 keys and content digests after the move, owner restart and policy rebuild.
 Keep the original package pin and expiry visible. A missing package fails
-qualification. The next distinct LastSeek API 6 release starts instead with
-the signed 0.8.0 stable package and checks its exact source receipt.
+qualification. A separate fresh home installs signed stable 0.8.0 and checks
+its source receipt, trust, default model, indexing and query. This qualifies
+the baseline for the next distinct API 6 release. It cannot count as an upgrade.
 
 Release qualification uses the existing `ci-required` workflow's explicit
 `phase=candidate` dispatch for the preserved old-source upgrade, same-owner
