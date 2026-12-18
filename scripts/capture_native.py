@@ -38,14 +38,8 @@ class Capture:
         self.builders = BuilderCleanup(output)
 
     def run(self, label, arguments, *, environment=None, cwd=None, allow_refusal=False,
-            source_fetch=False, timeout=180, output_path=None):
+            timeout=180, output_path=None):
         env = dict(self.environment if environment is None else environment)
-        if source_fetch:
-            if Path(arguments[0]).name != "gh" or list(arguments[1:2]) != ["api"]:
-                raise RuntimeError("source credentials are permitted only on actual gh transport")
-            for key in ("GH_TOKEN", "GITHUB_TOKEN"):
-                if key in os.environ:
-                    env[key] = os.environ[key]
         stdout = output_path if output_path is not None else self.output / f"{label}.stdout"
         with stdout.open("wb") as out, (self.output / f"{label}.stderr").open("wb") as err:
             process = subprocess.Popen([str(value) for value in arguments], cwd=cwd or self.project,

@@ -9,9 +9,8 @@ import os
 from pathlib import Path
 import sys
 import tarfile
-import urllib.request
 
-from capture_baseline_package import BASELINE, REPO, baseline_package
+from capture_baseline_package import BASELINE, REPO, baseline_package, download
 from capture_native import SCHEMA, seed, sha256, snapshot
 
 
@@ -28,14 +27,6 @@ MOVE_FILES = {
     "app_namespace.py": "98bb147d38115b575a2462994ae344780e22680adfc990cf66fd33faf582a3ac",
     "app_namespace.json": "edbce05a74ff94dddadbe7a595a8d35a206e7b150308dc9d69a0e574031afbf6",
 }
-
-
-def download(url, expected, bound):
-    with urllib.request.urlopen(url, timeout=90) as response:
-        data = response.read(bound + 1)
-    if len(data) > bound or hashlib.sha256(data).hexdigest() != expected:
-        raise RuntimeError("historical input failed its pinned size or digest check")
-    return data
 
 
 def legacy_cli(root):
@@ -70,7 +61,7 @@ def checkout(capture, root, name, expected):
 def historical(capture, session, context, query):
     root = session.temporary
     baseline = checkout(capture, root, "baseline", BASELINE)
-    package = baseline_package(capture, baseline, root)
+    package = baseline_package(capture, baseline)
     binary = baseline / "dist/lastseek"
     capture.builders.register(session.home / ".lastseek/apps/brain/index.log", binary)
     # Build only the historical client SDK operator. The previous app itself

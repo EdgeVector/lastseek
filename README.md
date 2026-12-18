@@ -445,8 +445,15 @@ with its original SDK generation. Two isolated CI owners share the local
 search index. The 0.24.0 one-time move tool copies generated records to
 a fresh home and verifies them. The new owner re-signs them. Compare
 keys and content digests after the move, owner restart and policy rebuild.
-Keep the original package pin and expiry visible. A missing package fails
-qualification. A separate fresh home installs signed stable 0.8.0 and checks
+Use `historical=true` in `product-gates.yml` to repeat this move on both
+channels independently of the next release. Candidate takes precedence
+if both inputs are set. Neither mode accepts a stable-only refresh.
+The [immutable archive](https://github.com/EdgeVector/lastseek/releases/tag/historical-0.3.5)
+contains the original ZIP from main run 47384489901, artifact 15865477101.
+Verify its pinned digest, embedded run, source tree and bundle members.
+Missing or changed bytes fail qualification even after Actions retention ends.
+
+For the 0.8.0 candidate, a separate home installs signed stable 0.8.0 and checks
 its source receipt, trust, default model, indexing and query. This qualifies
 the baseline for the next distinct API 6 release. It cannot count as an upgrade.
 
@@ -455,10 +462,8 @@ Release qualification uses the existing `ci-required` workflow's explicit
 reopen and real classification-maintenance episode. Ordinary current-app
 operations remain required on every PR and main push. They run on the newest
 LastDB nightly, which is the gate, and on the newest stable LastDB release,
-which is advisory until a stable LastDB with app API 6 ships and does not
-block a merge. The capture records the
-actual baseline artifact identity, checksum and expiry outside Git; a historic
-artifact's expiry does not gate ordinary CI. Review the source-record digests,
+which is advisory for merging. The capture records the baseline identity,
+archive URL and checksum outside Git. Review the source-record digests,
 revisions, refusal/rebuild outputs and owned cleanup manually. Public search
 returns keys and scores, so it does not provide direct snippet evidence.
 

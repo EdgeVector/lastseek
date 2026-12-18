@@ -14,6 +14,10 @@ on:
     - cron: '7 */6 * * *'
   workflow_dispatch:
     inputs:
+      historical:
+        description: "Run both channels with the archived 0.3.5 upgrade. Candidate takes precedence."
+        type: boolean
+        default: false
       stable_refresh:
         description: "Run the stable product gate for the attested Homebrew release"
         type: boolean
@@ -33,9 +37,9 @@ jobs:
       contents: read
     uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@fc6a0f1858d73d9c90bfb2f38333714629510855
     with:
-      stable-refresh: ${{ (github.event_name == 'schedule' && contains(github.workflow_ref, '/.github/workflows/product-gates.yml@')) || (github.event_name == 'workflow_dispatch' && inputs.stable_refresh == true && inputs.candidate != true) }}
+      stable-refresh: ${{ (github.event_name == 'schedule' && contains(github.workflow_ref, '/.github/workflows/product-gates.yml@')) || (github.event_name == 'workflow_dispatch' && inputs.stable_refresh == true && inputs.candidate != true && inputs.historical != true) }}
       setup-command: bash ci/gates_prepare.sh
-      command: bash scripts/product-gate.sh ${{ inputs.candidate && 'candidate' || 'current' }}
+      command: bash scripts/product-gate.sh ${{ inputs.candidate && 'candidate' || inputs.historical && 'historical' || 'current' }}
       timeout-minutes: 20
       required-job-name: lastseek-product-gates-required
       upload-captures: true
