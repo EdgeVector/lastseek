@@ -10,10 +10,16 @@ on:
       candidate:
         type: boolean
         default: false
+  schedule:
+    - cron: '7 */6 * * *'
   workflow_dispatch:
     inputs:
+      stable_refresh:
+        description: "Run the stable product gate for the attested Homebrew release"
+        type: boolean
+        default: false
       candidate:
-        description: "Include prior-release upgrade and policy qualification"
+        description: "Run both channels with prior-release upgrade and policy qualification. Overrides stable refresh."
         type: boolean
         default: false
 
@@ -25,8 +31,9 @@ jobs:
     name: LastDB product gates
     permissions:
       contents: read
-    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@b9acc04996a9c340601d031d75b021cdfac51537
+    uses: EdgeVector/.github/.github/workflows/app-lastdb-gates.yml@fc6a0f1858d73d9c90bfb2f38333714629510855
     with:
+      stable-refresh: ${{ (github.event_name == 'schedule' && contains(github.workflow_ref, '/.github/workflows/product-gates.yml@')) || (github.event_name == 'workflow_dispatch' && inputs.stable_refresh == true && inputs.candidate != true) }}
       setup-command: bash ci/gates_prepare.sh
       command: bash scripts/product-gate.sh ${{ inputs.candidate && 'candidate' || 'current' }}
       timeout-minutes: 20
