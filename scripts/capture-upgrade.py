@@ -120,6 +120,12 @@ def real_full_schema(reply):
     return found[0]
 
 
+def require_policy_refusal(capture, label):
+    if ((capture.output / f"{label}.exit").read_text().strip() != "1"
+            or "indexed schema policy changed" not in (capture.output / f"{label}.stderr").read_text()):
+        raise RuntimeError(f"{label}: a stale projection must be refused for a policy change")
+
+
 def policy_episode(capture, session, seek, slugs):
     """One supported one-way metadata addition on the existing real schema.
 
@@ -167,6 +173,7 @@ def policy_episode(capture, session, seek, slugs):
     # a detached rebuild. Then foreground index --wait owns the rebuild lifetime.
     capture.run("policy-query-before-rebuild", seek("query", QUERY, "--home", index_home,
                 "--schema", SCHEMA, "--k", "5"), allow_refusal=True)
+    require_policy_refusal(capture, "policy-query-before-rebuild")
     capture.run("policy-foreground-rebuild", seek("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
     snapshot(capture, session.socket, seek, "policy-after-rebuild", slugs)
     capture.run("policy-search-after-rebuild", seek("search", "--app", "brain", "--schema", SCHEMA, "--k", "5", QUERY))
@@ -204,7 +211,8 @@ def stable_baseline(capture, session, context):
 def require_preserved(capture, label):
     def values(name):
         rows = json.loads((capture.output / f"{name}.source-digests.json").read_text())
-        return [(r["key"], r["record_sha256"]) for r in rows]
+        # The old SDK omits a missing range. API 6 emits it as null.
+        return [(r["key"]["hash"], r["key"].get("range"), r["record_sha256"]) for r in rows]
 
     if values("baseline-before-upgrade") != values(label):
         raise RuntimeError(f"{label}: source keys or record contents changed across the upgrade")
@@ -230,6 +238,8 @@ def candidate(capture, session, context):
     snapshot(capture, session.socket, current, "candidate-before-further-writes", slugs)
     capture.run("candidate-old-projection-query", current("query", QUERY, "--home", session.home / ".lastseek/apps/brain",
                 "--schema", SCHEMA, "--k", "5"), allow_refusal=True)
+    if session.previous is not None:
+        require_policy_refusal(capture, "candidate-old-projection-query")
     capture.run("candidate-foreground-index", current("index", "--app", "brain", "--schema", SCHEMA, "--wait"), timeout=300)
     snapshot(capture, session.socket, current, "candidate-ready", slugs)
     capture.run("stop-same-owner", session.command("stop", "owner"))
