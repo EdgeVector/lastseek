@@ -220,7 +220,7 @@ def require_preserved(capture, label):
 
 def candidate(capture, session, context):
     manifest = json.loads((capture.project / "lastdb-app.json").read_text())
-    if manifest["version"] == "0.8.0":
+    if context["phase"] == "historical" or manifest["version"] == "0.8.0":
         context.update(baseline_version="0.3.5")
         slugs = historical(capture, session, context, QUERY)
     else:
@@ -287,7 +287,7 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("upgrade capture runs only in GitHub Actions")
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--phase", choices=("candidate", "signed-dev", "stable-baseline"), required=True)
+    parser.add_argument("--phase", choices=("candidate", "historical", "signed-dev", "stable-baseline"), required=True)
     parser.add_argument("--expected-app-sha")
     parser.add_argument("--output-dir", type=Path, required=True)
     args = parser.parse_args()
@@ -323,7 +323,7 @@ def main():
             raise RuntimeError("checked-out source does not match this workflow run")
         context["checked_out_source"] = checked_out
         session = Session(capture, temporary)
-        if args.phase == "candidate":
+        if args.phase in ("candidate", "historical"):
             candidate(capture, session, context)
         elif args.phase == "stable-baseline":
             context["scope"] = "signed stable baseline readiness only, no upgrade"

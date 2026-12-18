@@ -28,14 +28,14 @@ if [ -f "$capture_root/cleanup-unverified" ]; then
 fi
 lastdb dev down --delete
 
-if [ "${1:-current}" = candidate ]; then
-  export GH_TOKEN="${GITHUB_TOKEN:?}"
+phase="${1:-current}"
+if [ "$phase" = candidate ] || [ "$phase" = historical ]; then
   upgrade_result=0
-  python3 scripts/capture-upgrade.py --phase candidate \
+  python3 scripts/capture-upgrade.py --phase "$phase" \
     --output-dir "$RUNNER_TEMP/lastdb-captures/lastseek-upgrade" || upgrade_result=$?
   # Before the next release, establish that its real signed baseline works.
   # Success here can never stand in for the prior-release upgrade above.
-  if [ "$(jq -r '.version' lastdb-app.json)" = 0.8.0 ]; then
+  if [ "$phase" = candidate ] && [ "$(jq -r '.version' lastdb-app.json)" = 0.8.0 ]; then
     python3 scripts/capture-upgrade.py --phase stable-baseline --output-dir "$RUNNER_TEMP/lastdb-captures/lastseek-stable"
   fi
   exit "$upgrade_result"
