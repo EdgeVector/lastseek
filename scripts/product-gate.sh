@@ -21,28 +21,22 @@ export CAPTURE_LASTDB_REVISION="${LASTDB_REVISION:-}"
 
 lastdb dev exec --as-app lastseek owner -- bash scripts/app-check.sh
 
-phase="$(python3 - <<'PY'
-import json, os
-if os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch":
-    print("candidate")
-    raise SystemExit
-path = os.environ.get("GITHUB_EVENT_PATH", "")
-try:
-    event = json.load(open(path))
-except OSError:
-    print("candidate")
-    raise SystemExit
-print((event.get("inputs") or {}).get("phase") or "candidate")
-PY
-)"
-if [ "$phase" = candidate ] && [ "${GITHUB_EVENT_NAME:-}" = workflow_dispatch ]; then
-  export GH_TOKEN="${GITHUB_TOKEN:?}"
-  python3 scripts/capture-upgrade.py --phase candidate --output-dir "$RUNNER_TEMP/lastdb-captures/lastseek-upgrade"
-fi
-
 if [ -f "$capture_root/cleanup-unverified" ]; then
   lastdb dev down
   echo 'App builder cleanup is unverified; generated data retained.' >&2
   exit 1
 fi
 lastdb dev down --delete
+
+if [ "${1:-current}" = candidate ]; then
+  export GH_TOKEN="${GITHUB_TOKEN:?}"
+  upgrade_result=0
+  python3 scripts/capture-upgrade.py --phase candidate \
+    --output-dir "$RUNNER_TEMP/lastdb-captures/lastseek-upgrade" || upgrade_result=$?
+  # Before the next release, establish that its real signed baseline works.
+  # Success here can never stand in for the prior-release upgrade above.
+  if [ "$(jq -r '.version' lastdb-app.json)" = 0.8.0 ]; then
+    python3 scripts/capture-upgrade.py --phase stable-baseline --output-dir "$RUNNER_TEMP/lastdb-captures/lastseek-stable"
+  fi
+  exit "$upgrade_result"
+fi

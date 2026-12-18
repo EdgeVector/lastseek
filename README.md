@@ -436,6 +436,20 @@ command link launches LastSeek through its restricted LastDB context. The build 
 ONNX Runtime binaries but never bundles model weights: installation provisions
 the pinned model as persistent local host state using the runtime resolver.
 
+Dispatch `product-gates.yml` to refresh current-app evidence on both channels.
+Inspect each product command, including the advisory stable command. A wait
+gives no evidence of compatibility. Pass `candidate=true` to include the upgrade.
+
+LastSeek 0.8.0 qualifies the real 0.3.5 package against LastDB 0.23.104
+with its original SDK generation. Two isolated CI owners share the local
+search index. The 0.24.0 one-time move tool copies generated records to
+a fresh home and verifies them. The new owner re-signs them. Compare
+keys and content digests after the move, owner restart and policy rebuild.
+Keep the original package pin and expiry visible. A missing package fails
+qualification. A separate fresh home installs signed stable 0.8.0 and checks
+its source receipt, trust, default model, indexing and query. This qualifies
+the baseline for the next distinct API 6 release. It cannot count as an upgrade.
+
 Release qualification uses the existing `ci-required` workflow's explicit
 `phase=candidate` dispatch for the preserved old-source upgrade, same-owner
 reopen and real classification-maintenance episode. Ordinary current-app
