@@ -41,7 +41,7 @@ const PROBE: usize = 1000;
 pub(super) fn run() -> Result<(), LastSeekError> {
     let root = lastseek::lastseek_home_dir().join("apps");
     store::ensure_private_dir(&root)?;
-    lastseek::note_lastdb_home()?;
+    lastseek::note_lastdb_home();
     let Some(_single) = single_follower(&root)? else {
         eprintln!(
             "lastseek follow: another follower already runs for {}",

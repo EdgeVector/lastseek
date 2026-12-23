@@ -30,6 +30,11 @@ own node. The default home and `LASTSEEK_HOME` keep their directories, so an
 existing install needs no rebuild. No index format, schema, model or SDK pin
 changes.
 
+## 0.8.2
+
+A compatible fix to 0.8.1. Writing the `lastdb-home` note can no longer stop a
+build or the follower when two processes first use a node at the same time.
+
 ## 0.7.0
 
 This release requires LastDB app API 5. Nodes on earlier app APIs must use the previous compatible release.
