@@ -483,11 +483,3 @@ job installs the actual signed DEV listing into a fresh generated home, using
 the default model path and restricted probe. Its success in that exact
 source-matched CI run gates the normal next publisher. Stable promotion
 remains an explicit operator action after manual evidence review.
-
-## Contributing
-
-Open issues and pull requests in this repository. LastDB's
-[contributing guide](https://github.com/EdgeVector/lastdb/blob/main/CONTRIBUTING.md)
-and [code of conduct](https://github.com/EdgeVector/lastdb/blob/main/CODE_OF_CONDUCT.md)
-apply here too. Ask questions in
-[LastDB Discussions](https://github.com/EdgeVector/lastdb/discussions).
