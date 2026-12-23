@@ -300,7 +300,7 @@ fn report(app: &str, dir: &Path) -> Result<Report, LastSeekError> {
 
 fn build_foreground(app: &str, dir: &Path, schemas: &[String]) -> Result<(), LastSeekError> {
     store::ensure_private_dir(dir)?;
-    lastseek::note_lastdb_home()?;
+    lastseek::note_lastdb_home();
     // Held until this function returns, including the rebuild. Status treats
     // a `building` record with nobody holding this lock as a dead build.
     let _lock = online::lock_build(dir)?;

@@ -109,20 +109,29 @@ fn node_key(home: &std::path::Path) -> String {
 /// `lastdb-home` file. Nothing reads the file back: it lets a person or a
 /// cleanup remove the directory of a node that is gone. Does nothing for
 /// `$LASTSEEK_HOME` and for the default LastDB home.
-pub fn note_lastdb_home() -> Result<(), LastSeekError> {
+///
+/// The file is a note, so a failure to write it never stops a build or the
+/// follower. Two processes can write it at the same time on a node's first
+/// use; both write the same line, and the one that loses the rename finds
+/// the file in place.
+pub fn note_lastdb_home() {
     if std::env::var_os("LASTSEEK_HOME").is_some_and(|value| !value.is_empty()) {
-        return Ok(());
+        return;
     }
     let Some(home) = other_lastdb_home() else {
-        return Ok(());
+        return;
     };
     let note = lastseek_home_dir().join("lastdb-home");
     if note.exists() {
-        return Ok(());
+        return;
     }
     let mut line = home.as_os_str().as_encoded_bytes().to_vec();
     line.push(b'\n');
-    store::write_private_file(&note, &line)
+    if let Err(error) = store::write_private_file(&note, &line) {
+        if !note.exists() {
+            eprintln!("lastseek: could not write {}: {error}", note.display());
+        }
+    }
 }
 
 #[derive(Debug, Error)]
