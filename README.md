@@ -20,9 +20,18 @@ lastseek status --app brain
 
 Each of those commands prints one JSON object on stdout. Progress and
 diagnostics go to stderr. The app does not name a directory. The index for
-`NAME` is `$LASTSEEK_HOME/apps/NAME`, or `~/.lastseek/apps/NAME` when
-`LASTSEEK_HOME` is unset. `NAME` is 1–64 characters of `[a-z0-9_-]`. LastSeek
-owns that directory. `LASTDB_APP_DATA` does not move it.
+`NAME` is `apps/NAME` under the LastSeek home. `NAME` is 1–64 characters of
+`[a-z0-9_-]`. LastSeek owns that directory. `LASTDB_APP_DATA` does not move it.
+
+The LastSeek home is one directory for each LastDB node, so two nodes on one
+machine never share an index:
+
+1. `$LASTSEEK_HOME`, when set.
+2. `~/.lastseek`, for the default LastDB home (`~/.lastdb`).
+3. `~/.lastseek/nodes/KEY`, for any other LastDB home (`LASTDB_HOME`), such as
+   a `lastdb dev` session. `KEY` comes from that home's path. The file
+   `lastdb-home` in the directory holds the path, so the directory of a node
+   that is gone can be found and removed.
 
 `index` returns immediately. It prints `state` `ready` when the published
 index is already exactly that schema set and does not need a rebuild, and it
@@ -165,8 +174,8 @@ lastseek query "durable compaction" --schema brain/Concept  # catalog name
 The index keys rows on a canonical **schema identity hash**, and the readable
 name → identity table comes from the LastDB node's schema catalog
 (the `schemas` action of the app API, through `lastdb_app_client`). Refresh it with
-`lastseek schema-table`; it caches to `$LASTSEEK_HOME/schema-table.json`, or
-`~/.lastseek/schema-table.json` when `LASTSEEK_HOME` is unset.
+`lastseek schema-table`; it caches to `schema-table.json` under the LastSeek
+home.
 
 A readable name is deliberately **set-valued**: `Card` can be several distinct
 identities on a live catalog, and resolving to one of them would be a quiet
@@ -365,8 +374,8 @@ separate download is needed. `lastseek` looks for the model in this order:
 
 When `LASTDB_APP_DATA` is set, the older index, changes cursor, schema table
 and declared counts default to that directory. Without it, they stay under
-`~/.lastseek`. App indexes always follow `$LASTSEEK_HOME/apps` (or
-`~/.lastseek/apps`), not `LASTDB_APP_DATA`.
+the LastSeek home. App indexes always follow the LastSeek home, not
+`LASTDB_APP_DATA`.
 
 The public binaries are licensed under Apache-2.0 (see `LICENSE`). Bundled
 third-party code is listed in `THIRD_PARTY_NOTICES`. The source is public under the same license.

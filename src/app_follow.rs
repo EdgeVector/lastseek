@@ -6,7 +6,8 @@
 //! this, an index only advanced inside a search, 200 changes at a time, and
 //! fell 136,000 changes behind while Brain could not run LastSeek.
 //!
-//! One follower runs per LastSeek home (`follow.lock`). Each pass reads one
+//! One follower runs per LastSeek home (`follow.lock`), which is one for
+//! each LastDB node. Each pass reads one
 //! filtered page of the changes list for every published app index, starting
 //! where the last quiet page ended. LastDB applies the page limit before the
 //! schema filter, so a page can end with no entries for this app while the
@@ -40,6 +41,7 @@ const PROBE: usize = 1000;
 pub(super) fn run() -> Result<(), LastSeekError> {
     let root = lastseek::lastseek_home_dir().join("apps");
     store::ensure_private_dir(&root)?;
+    lastseek::note_lastdb_home()?;
     let Some(_single) = single_follower(&root)? else {
         eprintln!(
             "lastseek follow: another follower already runs for {}",

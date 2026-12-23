@@ -86,6 +86,19 @@ class Session:
     def installed(self, *args):
         return self.command("exec", "owner", "--", "lastdb", "app", "run", "lastseek", "lastseek", *args)
 
+    def index_home(self):
+        """The brain index of this session's node, for 0.8.1 and later.
+
+        A dev session is not the default LastDB home, so its index is
+        ~/.lastseek/nodes/KEY/apps/brain. KEY is the 64-bit FNV-1a of the
+        resolved LastDB home path, as the README states. Releases through
+        0.8.0 used ~/.lastseek/apps/brain for every node.
+        """
+        key = 0xcbf29ce484222325
+        for byte in os.fsencode(os.path.realpath(self.root / "owner")):
+            key = ((key ^ byte) * 0x100000001b3) & 0xFFFFFFFFFFFFFFFF
+        return self.home / f".lastseek/nodes/{key:016x}/apps/brain"
+
     def app_paths(self):
         output = self.capture.run(self.prefix + "native-app-paths", self.app(
             "python3", self.capture.project / "scripts/capture_native.py", "--app-paths"))
@@ -168,7 +181,7 @@ def policy_episode(capture, session, seek, slugs):
         "identity_before": original.get("identity_hash"),
         "identity_after": changed["identity_hash"],
     }, indent=2) + "\n")
-    index_home = session.home / ".lastseek/apps/brain"
+    index_home = session.index_home()
     # The older public query checks current policy and refuses without starting
     # a detached rebuild. Then foreground index --wait owns the rebuild lifetime.
     capture.run("policy-query-before-rebuild", seek("query", QUERY, "--home", index_home,
@@ -232,10 +245,11 @@ def candidate(capture, session, context):
     capture.run("candidate-native-prepare-and-probe", session.app(
         "bash", capture.project / "scripts/run-manifest-steps.sh", "prepare", "probe"), timeout=600)
     current_binary = capture.project / "dist/lastseek"
-    capture.builders.register(session.home / ".lastseek/apps/brain/index.log", current_binary)
+    capture.builders.register(session.index_home() / "index.log", current_binary)
     context["candidate_binary_sha256"] = sha256(current_binary)
     current = lambda *args: session.app(current_binary, *args)
     snapshot(capture, session.socket, current, "candidate-before-further-writes", slugs)
+    # The index the previous release built. The candidate builds its own below.
     capture.run("candidate-old-projection-query", current("query", QUERY, "--home", session.home / ".lastseek/apps/brain",
                 "--schema", SCHEMA, "--k", "5"), allow_refusal=True)
     if session.previous is not None:
@@ -264,7 +278,7 @@ def signed(capture, session, expected, context):
     receipt = json.loads((current / "lastdb-app-install.json").read_text())
     if receipt.get("sha") != expected:
         raise RuntimeError("signed DEV install selected a different source; raw receipt is not retained")
-    capture.builders.register(session.home / ".lastseek/apps/brain/index.log", current / "source/dist/lastseek")
+    capture.builders.register(session.index_home() / "index.log", current / "source/dist/lastseek")
     version = receipt.get("version")
     if type(version) is int and version == 1:
         version = receipt.get("app_version")

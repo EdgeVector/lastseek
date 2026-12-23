@@ -61,8 +61,10 @@ lastseek index --app NAME --schema S [--schema S]... [--wait]
 
 Names the schemas for one app and builds that app's index. An app does not
 name a directory. The index is $LASTSEEK_HOME/apps/NAME, or
-~/.lastseek/apps/NAME when LASTSEEK_HOME is unset. LASTDB_APP_DATA does not
-move it. NAME is 1-64 characters of [a-z0-9_-].
+~/.lastseek/apps/NAME for the default LastDB home, or
+~/.lastseek/nodes/KEY/apps/NAME for any other LastDB home (LASTDB_HOME), so
+two LastDB nodes never share an index. LASTDB_APP_DATA does not move it.
+NAME is 1-64 characters of [a-z0-9_-].
 
 When the published index is exactly this schema set and does not need a
 rebuild, this prints {\"state\":\"ready\"} and builds nothing. When a build is
@@ -108,8 +110,8 @@ of those cases.
         usage: "\
 lastseek follow
 
-Keeps every app index under $LASTSEEK_HOME/apps (or ~/.lastseek/apps)
-current from the LastDB changes list, and does not return. LastDB runs it
+Keeps every app index of this LastDB node ($LASTSEEK_HOME/apps, or apps
+under the LastSeek home that `lastseek help index` names) current from the LastDB changes list, and does not return. LastDB runs it
 as LastSeek's background follower and starts it again when it exits. One
 follower runs at a time; a second one exits at once. It checks each index
 every 2 to 30 seconds and applies the same bounded catch-up a search does.
@@ -299,7 +301,7 @@ pub fn spec_for(verb: &str) -> Option<&'static VerbSpec> {
 }
 
 /// The app commands do not take `--home`. An app names itself, and LastSeek
-/// owns the directory under `$LASTSEEK_HOME/apps` or `~/.lastseek/apps`.
+/// owns the directory under the LastSeek home (`lastseek::lastseek_home_dir`).
 fn allows_home(spec: &VerbSpec) -> bool {
     spec.verb != "index"
         && spec.verb != "search"

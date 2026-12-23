@@ -186,7 +186,8 @@ impl SchemaTable {
     ///
     /// Order: `$LASTSEEK_SCHEMA_TABLE`, then `$LASTSEEK_HOME/schema-table.json`,
     /// then `$LASTDB_APP_DATA/schema-table.json` when the launcher set it and
-    /// `LASTSEEK_HOME` is unset, then `~/.lastseek/schema-table.json`.
+    /// `LASTSEEK_HOME` is unset, then `schema-table.json` under the LastSeek
+    /// home of this LastDB node (`crate::lastseek_home_dir`).
     pub fn default_path() -> std::path::PathBuf {
         if let Ok(v) = std::env::var("LASTSEEK_SCHEMA_TABLE") {
             return v.into();

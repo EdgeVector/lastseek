@@ -1,10 +1,10 @@
 //! The three-command app interface.
 //!
 //! An app names itself. It does not name a directory. The index lives at
-//! `$LASTSEEK_HOME/apps/<name>`, or `~/.lastseek/apps/<name>` when that
-//! variable is unset. `LASTDB_APP_DATA` is ignored on purpose: the caller's
-//! app data would otherwise put the same app's index in a different place
-//! for every caller.
+//! `<LastSeek home>/apps/<name>` (`lastseek::lastseek_home_dir`): one home
+//! for each LastDB node, so the same app name on two nodes is two indexes.
+//! `LASTDB_APP_DATA` is ignored on purpose: the caller's app data would
+//! otherwise put the same app's index in a different place for every caller.
 //!
 //! `index` and `search` build and catch up through `online::rebuild_app` and
 //! `online::drain`. Search never rebuilds in-process. A gap starts the same
@@ -300,6 +300,7 @@ fn report(app: &str, dir: &Path) -> Result<Report, LastSeekError> {
 
 fn build_foreground(app: &str, dir: &Path, schemas: &[String]) -> Result<(), LastSeekError> {
     store::ensure_private_dir(dir)?;
+    lastseek::note_lastdb_home()?;
     // Held until this function returns, including the rebuild. Status treats
     // a `building` record with nobody holding this lock as a dead build.
     let _lock = online::lock_build(dir)?;

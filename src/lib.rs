@@ -48,17 +48,81 @@ pub fn app_data_dir() -> Option<PathBuf> {
     Some(PathBuf::from(value))
 }
 
-/// LastSeek's own home: `$LASTSEEK_HOME` when set and non-empty, otherwise
-/// `~/.lastseek`. App indexes, the schema table, and declared source counts
-/// all live under this directory. `LASTDB_APP_DATA` does not move it.
+/// LastSeek's own home. App indexes, the schema table, and declared source
+/// counts all live under this directory. `LASTDB_APP_DATA` does not move it.
+///
+/// 1. `$LASTSEEK_HOME` when set and non-empty.
+/// 2. `~/.lastseek` when this process uses the default LastDB home.
+/// 3. `~/.lastseek/nodes/<key>` for any other LastDB home. `<key>` comes from
+///    that home's path, so two LastDB nodes on one machine never share an
+///    index. A dev node once built the index of its two records over the
+///    index of the user's own node, because both used `~/.lastseek`.
 pub fn lastseek_home_dir() -> PathBuf {
-    match std::env::var_os("LASTSEEK_HOME").filter(|value| !value.is_empty()) {
-        Some(value) => PathBuf::from(value),
-        None => {
-            let base = std::env::var_os("HOME").unwrap_or_else(|| ".".into());
-            PathBuf::from(base).join(".lastseek")
-        }
+    if let Some(value) = std::env::var_os("LASTSEEK_HOME").filter(|value| !value.is_empty()) {
+        return PathBuf::from(value);
     }
+    let base = user_home().join(".lastseek");
+    match other_lastdb_home() {
+        Some(home) => base.join("nodes").join(node_key(&home)),
+        None => base,
+    }
+}
+
+fn user_home() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into()))
+}
+
+/// The LastDB home this process uses, when it is not the default home.
+///
+/// This is the home rule of every LastDB client (`lastdb_api::SOCKET_RULE`):
+/// non-empty `LASTDB_HOME`, else `~/.lastdb`. The launcher always sets
+/// `LASTDB_HOME`, also for the default home, so the paths are compared after
+/// symbolic links are resolved.
+pub fn other_lastdb_home() -> Option<PathBuf> {
+    let rule = lastdb_api::SOCKET_RULE;
+    let named = std::env::var_os(rule.home_env).filter(|value| !value.is_empty())?;
+    let named = PathBuf::from(named);
+    let named = match named.strip_prefix("~") {
+        Ok(rest) => user_home().join(rest),
+        Err(_) => named,
+    };
+    let named = resolved(named);
+    (named != resolved(user_home().join(rule.default_home))).then_some(named)
+}
+
+fn resolved(path: PathBuf) -> PathBuf {
+    std::fs::canonicalize(&path).unwrap_or(path)
+}
+
+/// Directory name for one LastDB home: 64-bit FNV-1a of its path, in hex. The
+/// value must stay the same across builds, so it is not `DefaultHasher`.
+fn node_key(home: &std::path::Path) -> String {
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    for byte in home.as_os_str().as_encoded_bytes() {
+        hash ^= u64::from(*byte);
+        hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    format!("{hash:016x}")
+}
+
+/// Record which LastDB home a `nodes/<key>` directory belongs to, in its
+/// `lastdb-home` file. Nothing reads the file back: it lets a person or a
+/// cleanup remove the directory of a node that is gone. Does nothing for
+/// `$LASTSEEK_HOME` and for the default LastDB home.
+pub fn note_lastdb_home() -> Result<(), LastSeekError> {
+    if std::env::var_os("LASTSEEK_HOME").is_some_and(|value| !value.is_empty()) {
+        return Ok(());
+    }
+    let Some(home) = other_lastdb_home() else {
+        return Ok(());
+    };
+    let note = lastseek_home_dir().join("lastdb-home");
+    if note.exists() {
+        return Ok(());
+    }
+    let mut line = home.as_os_str().as_encoded_bytes().to_vec();
+    line.push(b'\n');
+    store::write_private_file(&note, &line)
 }
 
 #[derive(Debug, Error)]
