@@ -47,7 +47,7 @@ that just as thoroughly on efficiency cores.
 ## Installing
 
 Not automatic, and not part of any CI or artifact step. Changing a live
-LaunchAgent is a host mutation on a machine that also runs the primary LastDB
+LaunchAgent is a host mutation on a machine that may also run a real LastDB
 node, so it is done knowingly:
 
 ```bash

@@ -32,11 +32,9 @@
 //! ## The declared count is the app's claim, NOT a census this module vouches for
 //!
 //! An earlier version of this doc said `brain list --count` and `kanban list`
-//! are "by construction, the live set." That was wrong, and it contradicted a
-//! standing decision (Tom, 2026-08-06,
-//! `preference-brain-read-via-search-not-list-enumeration`): `brain list` "does
-//! not get a completeness contract … nothing may build a completeness-dependent
-//! sweep on it." A coverage denominator is exactly such a sweep.
+//! are "by construction, the live set." That was wrong: `brain list` does not
+//! get a completeness contract, and nothing may build a completeness-dependent
+//! sweep on it. A coverage denominator is exactly such a sweep.
 //!
 //! Two measured defects in that instrument, pulling opposite ways: the list
 //! projection under-delivers (993 of 999 reference rows), while `--count` — the
@@ -53,8 +51,7 @@
 //! anonymous. A reader who distrusts a ratio can read the method that produced
 //! its denominator.
 //!
-//! The intended end state is a named access pattern per
-//! `design-brain-no-enumeration-match-array-retrieval`, not `list`.
+//! The intended end state is a named access pattern, not `list`.
 //!
 //! # Declaring is also opting in
 //!

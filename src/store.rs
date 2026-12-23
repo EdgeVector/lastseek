@@ -34,7 +34,7 @@
 //! Until 2026-09 the index kept a full copy of every body in a world-readable
 //! `meta.jsonl`, which put credential material that LastDB protects at `0600`
 //! into a `0644` file that any local process could read and any semantic
-//! query would echo (`papercut-lastseek-serves-credential-material-from-a-world-readable-plaintext-corpus`).
+//! query would echo.
 //! Two rules now hold across compactions:
 //!
 //! - No artifact under the store root is group- or world-readable. Every
@@ -141,13 +141,12 @@ pub struct Record {
     pub fragment_key: String,
     /// The text that was embedded. **Ingest-only, never persisted.**
     ///
-    /// `skip_serializing` is the whole of the fix for
-    /// `papercut-lastseek-serves-credential-material-from-a-world-readable-plaintext-corpus`:
+    /// `skip_serializing` is the whole of the fix for credential material in a
+    /// world-readable plaintext corpus:
     /// every path that writes a `Record` to disk — the pending log, a
     /// generation's `meta.jsonl` — goes through serde, so no on-disk artifact
     /// can carry a record body. LastSeek is a disposable projection of LastDB
-    /// (keys + vectors), not a second record store
-    /// (`preference-search-is-disposable-vector-projection`); a caller that
+    /// (keys + vectors), not a second record store; a caller that
     /// wants the body point-fetches the record it is entitled to from LastDB,
     /// which is encrypted at rest and socket-gated. `default` is required
     /// because writes omit the field.
