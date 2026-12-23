@@ -1,6 +1,6 @@
 name: LastSeek product gates
 
-# Thin caller of shared LastDB dual gates (Tom, 2026-12-15).
+# Thin caller of shared LastDB dual gates.
 # Development (nightly) is required for merges via ci-required.
 # Release (stable) waits neutrally when Homebrew is behind app_api_version.
 # upload-captures arrived in app-lastdb-gates.yml at b9acc049; earlier pins reject the input.

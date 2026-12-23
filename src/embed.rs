@@ -110,7 +110,7 @@ fn install_share_model_dir(exe: &std::path::Path) -> Option<std::path::PathBuf> 
 /// asymmetric query/document encoding).
 ///
 /// Not vector-space compatible with the predecessor's `all-MiniLM-L6-v2`
-/// index — that compatibility was explicitly not required (Tom, 2026-08-07),
+/// index — that compatibility is explicitly not required,
 /// same as the MiniLM path this replaces. 384 dimensions, so the store's slab
 /// layout and `rows.bin` design are unaffected by the swap.
 #[cfg(feature = "neural")]
@@ -123,7 +123,7 @@ impl BgeSmallEmbedder {
     pub const ID: &'static str = BGE_MODEL_ID;
     pub const DIMENSIONS: usize = 384;
 
-    /// BGE is asymmetric (Tom 2026-08-07 decision doc): queries need this
+    /// BGE is asymmetric: queries need this
     /// instruction prefix, documents do not. Getting this backwards compiles
     /// and produces plausible vectors with silently degraded recall.
     /// https://huggingface.co/BAAI/bge-small-en-v1.5

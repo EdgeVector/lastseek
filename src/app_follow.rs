@@ -4,8 +4,7 @@
 //! `background` list in `lastdb-app.json`) and starts it again when it exits.
 //! A search no longer has to be the thing that moves an index forward: before
 //! this, an index only advanced inside a search, 200 changes at a time, and
-//! fell 136,000 changes behind while Brain could not run LastSeek (Tom,
-//! 2026-12-11: "make lastseek keep itself up to date").
+//! fell 136,000 changes behind while Brain could not run LastSeek.
 //!
 //! One follower runs per LastSeek home (`follow.lock`). Each pass reads one
 //! filtered page of the changes list for every published app index, starting
