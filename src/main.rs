@@ -48,23 +48,26 @@ usage:
 
 `index`, `search`, and `status --app` print one JSON object on stdout.
 They do not take `--home`. The index is $LASTSEEK_HOME/apps/NAME, or
-~/.lastseek/apps/NAME. LASTDB_APP_DATA does not move it. `index` returns
+~/.lastseek/apps/NAME for the default LastDB home, or
+~/.lastseek/nodes/KEY/apps/NAME for any other LastDB home (LASTDB_HOME).
+LASTDB_APP_DATA does not move it. `index` returns
 as soon as a build is running unless `--wait` is given. `search` does not
 start a first build.
 
   --home DIR   store directory for the older commands (default: $LASTSEEK_HOME,
                or $LASTDB_APP_DATA/index when the launcher sets it, or
-               ~/.lastseek/index)
+               index under the LastSeek home: ~/.lastseek, or
+               ~/.lastseek/nodes/KEY when LASTDB_HOME names another node)
   --table PATH resolution table (default: $LASTSEEK_SCHEMA_TABLE, or
                $LASTSEEK_HOME/schema-table.json, or $LASTDB_APP_DATA/schema-table.json,
-               or ~/.lastseek/schema-table.json)
+               or schema-table.json under the LastSeek home)
   --lastdb-socket PATH
                LastDB Unix socket (default: $LASTDB_SOCKET_PATH, or the
                socket of the LastDB home)
   --source-counts PATH
                declared live-record counts (default: $LASTSEEK_SOURCE_COUNTS, or
                $LASTSEEK_HOME/source-counts.json, or $LASTDB_APP_DATA/source-counts.json,
-               or ~/.lastseek/source-counts.json)
+               or source-counts.json under the LastSeek home)
   --coverage-floor F
                minimum vectors/source ratio for healthy (default: 0.95)
 
@@ -104,8 +107,7 @@ fn home(args: &[String]) -> std::path::PathBuf {
     if let Some(data) = lastseek::app_data_dir() {
         return data.join("index");
     }
-    let base = std::env::var("HOME").unwrap_or_else(|_| ".".into());
-    std::path::Path::new(&base).join(".lastseek").join("index")
+    lastseek::lastseek_home_dir().join("index")
 }
 
 fn flag_value(args: &[String], name: &str) -> Option<String> {

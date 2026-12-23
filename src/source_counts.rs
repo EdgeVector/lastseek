@@ -103,7 +103,8 @@ impl SourceCounts {
     ///
     /// Order: `$LASTSEEK_SOURCE_COUNTS`, then `$LASTSEEK_HOME/source-counts.json`,
     /// then `$LASTDB_APP_DATA/source-counts.json` when the launcher set it and
-    /// `LASTSEEK_HOME` is unset, then `~/.lastseek/source-counts.json`.
+    /// `LASTSEEK_HOME` is unset, then `source-counts.json` under the LastSeek
+    /// home of this LastDB node (`crate::lastseek_home_dir`).
     pub fn default_path() -> PathBuf {
         if let Ok(v) = std::env::var("LASTSEEK_SOURCE_COUNTS") {
             return v.into();

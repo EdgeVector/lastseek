@@ -20,6 +20,16 @@ An incompatible public change increments the experimental minor version after co
 
 The existing required source gate runs the canonical vendored checker. Real CI builds the default and neural programs, then runs index, search, status and the manifest's prepare/probe steps on an isolated `lastdb dev` node. The accepted-main package path remains required before publication. Source alignment does not prove those operations or a future 1.0 promotion.
 
+## 0.8.1
+
+A compatible fix. The index of an app on a LastDB home other than the default
+`~/.lastdb` moves from `~/.lastseek/apps/NAME` to
+`~/.lastseek/nodes/KEY/apps/NAME`. Before this, every LastDB node on a machine
+shared `~/.lastseek`, and a dev node's build replaced the index of the user's
+own node. The default home and `LASTSEEK_HOME` keep their directories, so an
+existing install needs no rebuild. No index format, schema, model or SDK pin
+changes.
+
 ## 0.7.0
 
 This release requires LastDB app API 5. Nodes on earlier app APIs must use the previous compatible release.
