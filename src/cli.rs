@@ -136,7 +136,9 @@ flags. See `lastseek index --help`.
   --lastdb-socket PATH  LastDB Unix socket
 
 Reports `applied_through` from the online change-feed checkpoint when the
-store is online, plus `last_drain` and query metrics.
+store is online, plus `last_drain` and query metrics. Those fields describe
+the older `--home` store. Without `--home` the object also has `apps`, one
+entry for each app index in `apps_dir`.
 ",
         value_flags: &[
             "--table",
@@ -285,7 +287,8 @@ Prints one JSON object and exits 0 for every state:
   absent            nothing built or building
   building          a build holds the build lock
   ready             the published index does not need a rebuild
-  failed            the last build failed, or a building record has no lock holder
+  failed            no index is published, and the last build failed or a
+                    building record has no lock holder
   rebuild_required  the changes list needs a new build
 
 A schema nobody named is not in this index. LASTDB_APP_DATA does not move

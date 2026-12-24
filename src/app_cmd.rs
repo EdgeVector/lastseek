@@ -74,6 +74,20 @@ pub fn run(args: &[String]) -> Result<(), LastSeekError> {
     }
 }
 
+/// An argument the command does not accept: bad input, so exit 2. The message
+/// also goes to stderr for a person at a terminal.
+pub(super) fn refuse_arguments(error: &LastSeekError) -> ! {
+    let code = match error {
+        LastSeekError::UnexpectedArgument { .. } => "bad_argument",
+        _ => "bad_flag",
+    };
+    eprintln!("lastseek: {error}");
+    refuse(
+        2,
+        json!({"ok": false, "code": code, "error": one_line(error)}),
+    );
+}
+
 fn index(args: &[String]) -> Result<(), LastSeekError> {
     let (app, dir) = open_app(args);
     let schemas = normalized_schemas(&super::flag_values(args, "--schema"));
@@ -215,8 +229,9 @@ fn search(args: &[String]) -> Result<(), LastSeekError> {
     let rows: Vec<Value> = hits
         .iter()
         .map(|hit| {
-            let schema = table
-                .label_for_identity(&hit.record.schema_identity)
+            let schema = published
+                .checkpoint
+                .name_for_identity(&hit.record.schema_identity)
                 .unwrap_or(hit.record.schema_identity.as_str());
             json!({
                 "score": hit.score,
@@ -237,6 +252,26 @@ fn search(args: &[String]) -> Result<(), LastSeekError> {
     }))
 }
 
+/// Every app index under this LastSeek home, in the shape `status --app`
+/// reports without `ok`. One unreadable index does not hide the others.
+pub(super) fn app_indexes(root: &Path) -> Result<Vec<Value>, LastSeekError> {
+    if !root.is_dir() {
+        return Ok(Vec::new());
+    }
+    Ok(follow::app_dirs(root)?
+        .into_iter()
+        .map(|(app, dir)| match report(&app, &dir) {
+            Ok(mut report) => {
+                if let Some(body) = report.body.as_object_mut() {
+                    body.remove("ok");
+                }
+                report.body
+            }
+            Err(error) => json!({"app": app, "state": "unreadable", "error": one_line(&error)}),
+        })
+        .collect())
+}
+
 struct Report {
     state: String,
     body: Value,
@@ -248,7 +283,9 @@ fn report(app: &str, dir: &Path) -> Result<Report, LastSeekError> {
     let running = online::build_running(dir)?;
     let (state, error) = if running {
         (BUILDING, None)
-    } else if file.as_ref().is_some_and(|saved| saved.state == BUILDING) {
+    } else if published.is_none() && file.as_ref().is_some_and(|saved| saved.state == BUILDING) {
+        // A published index outlives a build that died: it is judged by its
+        // own checkpoint below.
         (FAILED, Some("the build process is gone".to_string()))
     } else if published
         .as_ref()

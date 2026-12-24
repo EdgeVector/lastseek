@@ -19,6 +19,10 @@
 //! found work, doubling to [`MAX_WAIT`] while nothing changes. When LastDB
 //! cannot be reached for [`GIVE_UP`], it exits non-zero so LastDB starts it
 //! again on a fresh socket.
+//!
+//! An index that needs a rebuild gets one started here. While the same
+//! published index stays in place, the next attempt waits [`MIN_RETRY`],
+//! doubling to [`MAX_RETRY`].
 
 use super::catch_up;
 use lastdb_app_client::{CallOptions, ChangesRequest};
@@ -33,6 +37,8 @@ const MIN_WAIT: Duration = Duration::from_secs(2);
 const MAX_WAIT: Duration = Duration::from_secs(30);
 const FULL_PASS: Duration = Duration::from_secs(600);
 const GIVE_UP: Duration = Duration::from_secs(300);
+const MIN_RETRY: Duration = Duration::from_secs(60);
+const MAX_RETRY: Duration = Duration::from_secs(3600);
 /// Changes one catch-up applies before the follower looks at the next app.
 const BATCH: usize = 2000;
 /// Entries one quiet check looks at. LastDB caps a page at its own maximum.
@@ -56,13 +62,21 @@ pub(super) fn run() -> Result<(), LastSeekError> {
     let mut embedders: BTreeMap<String, Box<dyn lastseek::embed::Embedder>> = BTreeMap::new();
     let mut last_full: BTreeMap<String, Instant> = BTreeMap::new();
     let mut looked: BTreeMap<String, u64> = BTreeMap::new();
+    let mut retries: BTreeMap<String, Retry> = BTreeMap::new();
     let mut wait = MIN_WAIT;
     let mut unreachable_since: Option<Instant> = None;
     loop {
         let mut worked = false;
         let mut reached = true;
         for (app, dir) in app_dirs(&root)? {
-            match follow_one(&app, &dir, &mut embedders, &mut last_full, &mut looked) {
+            match follow_one(
+                &app,
+                &dir,
+                &mut embedders,
+                &mut last_full,
+                &mut looked,
+                &mut retries,
+            ) {
                 Ok(Pass::Moved) => worked = true,
                 Ok(Pass::Quiet) => {}
                 Err(error) if unreachable(&error) => reached = false,
@@ -91,12 +105,42 @@ enum Pass {
     Quiet,
 }
 
+/// A rebuild asked for while `slot` was the published index. A finished
+/// rebuild publishes the other slot, which ends the wait.
+struct Retry {
+    slot: PathBuf,
+    at: Instant,
+    delay: Duration,
+}
+
+fn waiting(retries: &BTreeMap<String, Retry>, app: &str, slot: &Path) -> bool {
+    retries
+        .get(app)
+        .is_some_and(|retry| retry.slot == slot && Instant::now() < retry.at)
+}
+
+fn note_attempt(retries: &mut BTreeMap<String, Retry>, app: &str, slot: &Path) {
+    let delay = retries
+        .get(app)
+        .filter(|retry| retry.slot == slot)
+        .map_or(MIN_RETRY, |retry| (retry.delay * 2).min(MAX_RETRY));
+    retries.insert(
+        app.to_owned(),
+        Retry {
+            slot: slot.to_owned(),
+            at: Instant::now() + delay,
+            delay,
+        },
+    );
+}
+
 fn follow_one(
     app: &str,
     dir: &Path,
     embedders: &mut BTreeMap<String, Box<dyn lastseek::embed::Embedder>>,
     last_full: &mut BTreeMap<String, Instant>,
     looked: &mut BTreeMap<String, u64>,
+    retries: &mut BTreeMap<String, Retry>,
 ) -> Result<Pass, LastSeekError> {
     if online::build_running(dir)? {
         return Ok(Pass::Quiet);
@@ -104,7 +148,12 @@ fn follow_one(
     let Some(published) = online::published(dir)? else {
         return Ok(Pass::Quiet);
     };
-    if published.checkpoint.require_ready().is_err() {
+    if waiting(retries, app, &published.dir) {
+        return Ok(Pass::Quiet);
+    }
+    if published.checkpoint.needs_rebuild() {
+        note_attempt(retries, app, &published.dir);
+        catch_up::schedule_rebuild(app, dir, &published)?;
         return Ok(Pass::Quiet);
     }
     let before = published.checkpoint.cursor();
@@ -127,7 +176,16 @@ fn follow_one(
         embedders.insert(id.clone(), super::super::embedder_for(&id)?);
     }
     let embedder = embedders.get_mut(&id).expect("embedder inserted above");
-    let (_, after) = catch_up::run(app, dir, &published, embedder.as_mut(), BATCH)?;
+    let (_, after) = match catch_up::run(app, dir, &published, embedder.as_mut(), BATCH) {
+        Ok(done) => done,
+        // A changed field policy starts its own rebuild and reports the error.
+        Err(error @ LastSeekError::IndexPolicyChanged) => {
+            note_attempt(retries, app, &published.dir);
+            return Err(error);
+        }
+        Err(error) => return Err(error),
+    };
+    retries.remove(app);
     last_full.insert(app.to_owned(), Instant::now());
     looked.remove(app);
     Ok(if after == before {
@@ -171,7 +229,7 @@ fn unreachable(error: &LastSeekError) -> bool {
 }
 
 /// Every app directory that holds an online index.
-fn app_dirs(root: &Path) -> Result<Vec<(String, PathBuf)>, LastSeekError> {
+pub(super) fn app_dirs(root: &Path) -> Result<Vec<(String, PathBuf)>, LastSeekError> {
     let mut dirs = Vec::new();
     for entry in std::fs::read_dir(root)? {
         let entry = entry?;

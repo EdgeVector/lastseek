@@ -81,7 +81,11 @@ fn cursor_of(slot: &Path, fallback: &str) -> String {
         .unwrap_or_else(|_| fallback.to_string())
 }
 
-fn schedule_rebuild(app: &str, root: &Path, published: &Published) -> Result<(), LastSeekError> {
+pub(super) fn schedule_rebuild(
+    app: &str,
+    root: &Path,
+    published: &Published,
+) -> Result<(), LastSeekError> {
     if !online::build_running(root)? {
         let schemas = published.checkpoint.names().to_vec();
         eprintln!("lastseek: the changes list needs a rebuild; indexing {app} in the background");
