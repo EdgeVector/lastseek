@@ -215,8 +215,9 @@ fn search(args: &[String]) -> Result<(), LastSeekError> {
     let rows: Vec<Value> = hits
         .iter()
         .map(|hit| {
-            let schema = table
-                .label_for_identity(&hit.record.schema_identity)
+            let schema = published
+                .checkpoint
+                .name_for_identity(&hit.record.schema_identity)
                 .unwrap_or(hit.record.schema_identity.as_str());
             json!({
                 "score": hit.score,

@@ -118,6 +118,18 @@ impl Checkpoint {
         }
     }
 
+    /// The schema name this index was built with for a row's identity.
+    ///
+    /// The names come from the checkpoint, so a hit is labelled without the
+    /// on-disk schema table. The first name in order answers when two names
+    /// share one identity.
+    pub fn name_for_identity(&self, identity: &str) -> Option<&str> {
+        self.projections
+            .iter()
+            .find(|(_, projection)| projection.identity == identity)
+            .map(|(name, _)| name.as_str())
+    }
+
     /// Schema names this index was built from, in order.
     pub fn names(&self) -> &[String] {
         &self.names
