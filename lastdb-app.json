@@ -16,7 +16,13 @@
   "metadata": {
     "display_name": "lastseek",
     "description": "LastDB semantic search",
-    "homepage_url": "https://github.com/EdgeVector/lastseek"
+    "homepage_url": "https://github.com/EdgeVector/lastseek",
+    "category": "utilities",
+    "tags": [
+      "embeddings",
+      "search",
+      "semantic-search"
+    ]
   },
   "run": {
     "runtime": "command",
