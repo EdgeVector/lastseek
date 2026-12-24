@@ -74,6 +74,20 @@ pub fn run(args: &[String]) -> Result<(), LastSeekError> {
     }
 }
 
+/// An argument the command does not accept: bad input, so exit 2. The message
+/// also goes to stderr for a person at a terminal.
+pub(super) fn refuse_arguments(error: &LastSeekError) -> ! {
+    let code = match error {
+        LastSeekError::UnexpectedArgument { .. } => "bad_argument",
+        _ => "bad_flag",
+    };
+    eprintln!("lastseek: {error}");
+    refuse(
+        2,
+        json!({"ok": false, "code": code, "error": one_line(error)}),
+    );
+}
+
 fn index(args: &[String]) -> Result<(), LastSeekError> {
     let (app, dir) = open_app(args);
     let schemas = normalized_schemas(&super::flag_values(args, "--schema"));

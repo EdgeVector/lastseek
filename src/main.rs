@@ -291,22 +291,25 @@ fn run() -> Result<(), LastSeekError> {
     // store. `--help` on a verb prints that verb's usage and executes nothing,
     // and an unrecognized flag is refused by name rather than ignored. See
     // src/cli.rs for what typing `lastseek drain --help` used to do.
-    match lastseek::cli::check(&args)? {
-        lastseek::cli::Invocation::Help(usage) => {
+    // `index`, `search` and `status --app` promise one JSON object on stdout,
+    // so their callers get a refused flag in that shape too.
+    let app_json = cmd == "index"
+        || cmd == "search"
+        || (cmd == "status" && args.iter().any(|arg| arg == "--app"));
+    match lastseek::cli::check(&args) {
+        Ok(lastseek::cli::Invocation::Help(usage)) => {
             print!("{usage}");
             return Ok(());
         }
-        lastseek::cli::Invocation::Run => {}
+        Ok(lastseek::cli::Invocation::Run) => {}
+        Err(error) if app_json => app_cmd::refuse_arguments(&error),
+        Err(error) => return Err(error),
     }
 
     // The app commands own their directory. Resolve it before `home()`, which
     // follows LASTDB_APP_DATA and would otherwise point at a different index
     // for every caller.
-    if cmd == "index"
-        || cmd == "search"
-        || cmd == "follow"
-        || (cmd == "status" && flag_value(&args, "--app").is_some())
-    {
+    if app_json || cmd == "follow" {
         return app_cmd::run(&args);
     }
 
