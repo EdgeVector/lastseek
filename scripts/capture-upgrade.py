@@ -49,11 +49,16 @@ class Session:
         for name in (".cargo", ".rustup"):
             if (original_home / name).is_dir():
                 (home / name).symlink_to(original_home / name)
+        # DEV endpoints and list verification keys come from the accepted
+        # runtime profile, not an old per-user file in the isolated HOME.
+        dev_profile = capture.environment.get("LASTDB_DEV_ENVIRONMENTS_JSON")
         for key in list(capture.environment):
             if key.startswith(("LASTDB_", "LASTSEEK_")):
                 capture.environment.pop(key)
         capture.environment.update(HOME=str(home), XDG_STATE_HOME=str(home / ".local/state"),
                                    LASTDB_CLOUD_ENV="dev", LASTSEEK_EMBEDDER="bge")
+        if dev_profile:
+            capture.environment["LASTDB_DEV_ENVIRONMENTS_JSON"] = dev_profile
         self.home = home
         self.cli = cli
         self.prefix = ""
@@ -269,6 +274,8 @@ def candidate(capture, session, context):
 
 
 def signed(capture, session, expected, context):
+    if not capture.environment.get("LASTDB_DEV_ENVIRONMENTS_JSON"):
+        raise RuntimeError("signed DEV qualification requires the accepted DEV runtime profile")
     session.start()
     # No dev-install grant/model placement precedes the actual signed install.
     capture.run("signed-dev-native-install", session.command("exec", "owner", "--", "lastdb", "app", "install",
