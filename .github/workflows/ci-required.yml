@@ -102,6 +102,7 @@ jobs:
         run: echo "$LASTDB_BIN" >> "$GITHUB_PATH"
       - name: Install the accepted DEV listing on a fresh node with its default model location
         env:
+          LASTDB_DEV_ENVIRONMENTS_JSON: ${{ secrets.LASTDB_DEV_ENVIRONMENTS_JSON }}
           EXPECTED_APP_SHA: ${{ inputs.expected_app_sha }}
           CAPTURE_SDK_BINARY: ${{ github.workspace }}/target/release/examples/capture_sdk
           CAPTURE_LASTDB_TAG: ${{ steps.lastdb.outputs.tag }}
