@@ -53,3 +53,12 @@ from LastSeek's retained public model release, without GitHub credentials or a
 Hugging Face request. Only the explicit publisher operation acquires upstream
 files. Existing model locations and mismatched files remain untouched; index
 format, schema, SDK, model and inference runtime pins do not change.
+
+## 0.8.4
+
+A compatible packaging fix. The artifact producer's model destination cannot
+be selected as its own input bundle. Source installs and native packages keep
+the same pinned model bytes and existing-location preservation. Version 0.8.3
+was bound to its source during DEV qualification; 0.8.4 gives this correction
+a new immutable source/version identity. No index, schema, SDK or runtime pin
+changes.
