@@ -136,7 +136,9 @@ flags. See `lastseek index --help`.
   --lastdb-socket PATH  LastDB Unix socket
 
 Reports `applied_through` from the online change-feed checkpoint when the
-store is online, plus `last_drain` and query metrics.
+store is online, plus `last_drain` and query metrics. Those fields describe
+the older `--home` store. Without `--home` the object also has `apps`, one
+entry for each app index in `apps_dir`.
 ",
         value_flags: &[
             "--table",

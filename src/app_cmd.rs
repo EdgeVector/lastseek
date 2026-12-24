@@ -252,6 +252,26 @@ fn search(args: &[String]) -> Result<(), LastSeekError> {
     }))
 }
 
+/// Every app index under this LastSeek home, in the shape `status --app`
+/// reports without `ok`. One unreadable index does not hide the others.
+pub(super) fn app_indexes(root: &Path) -> Result<Vec<Value>, LastSeekError> {
+    if !root.is_dir() {
+        return Ok(Vec::new());
+    }
+    Ok(follow::app_dirs(root)?
+        .into_iter()
+        .map(|(app, dir)| match report(&app, &dir) {
+            Ok(mut report) => {
+                if let Some(body) = report.body.as_object_mut() {
+                    body.remove("ok");
+                }
+                report.body
+            }
+            Err(error) => json!({"app": app, "state": "unreadable", "error": one_line(&error)}),
+        })
+        .collect())
+}
+
 struct Report {
     state: String,
     body: Value,

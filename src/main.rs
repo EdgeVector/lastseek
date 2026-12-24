@@ -28,7 +28,8 @@ usage:
                                       answer from that app's index
   lastseek status --app NAME          absent, building, ready, failed, or
                                       rebuild_required
-  lastseek status [--home DIR]
+  lastseek status [--home DIR]        the older --home store; without --home it
+                                      also lists every app index under `apps`
   lastseek query <text> [--home DIR] [--k N] [--schema S]... [--min-score F] [--caller C]
                                       answers keys + scores; bodies stay in LastDB
   lastseek add [--home DIR]           read Records as JSONL on stdin, embed, append
@@ -525,7 +526,7 @@ fn run() -> Result<(), LastSeekError> {
                     let query_metrics = metrics::query_summary(&dir);
                     let needs_rebuild = checkpoint.map(|c| c.needs_rebuild()).unwrap_or(false);
                     let applied_through = checkpoint.map(|c| c.cursor());
-                    let out = serde_json::json!({
+                    let mut out = serde_json::json!({
                         "ok": true,
                         "state": if needs_rebuild { "rebuild_required" } else { state },
                         "home": root.to_string_lossy(),
@@ -556,6 +557,14 @@ fn run() -> Result<(), LastSeekError> {
                         "catalog_unknown_sample": catalog_unknown.iter().take(10).collect::<Vec<_>>(),
                         "coverage": coverage_json,
                     });
+                    // Without `--home` the caller named no store, so also list
+                    // the app indexes: the store above is the older one and is
+                    // usually empty.
+                    if flag_value(&args, "--home").is_none() {
+                        let apps_dir = lastseek::lastseek_home_dir().join("apps");
+                        out["apps"] = app_cmd::app_indexes(&apps_dir)?.into();
+                        out["apps_dir"] = apps_dir.to_string_lossy().into_owned().into();
+                    }
                     println!("{}", serde_json::to_string_pretty(&out)?);
                 }
                 // The index is local-only and regenerable, so an

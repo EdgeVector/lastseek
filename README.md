@@ -47,6 +47,10 @@ reported `failed` when a later build fails or its process dies: it stays
 follower starts a needed rebuild again, one minute after the first attempt
 and then at doubling intervals up to one hour.
 
+`lastseek status` without `--app` describes the older `--home` store. Without
+`--home` it also lists every app index in `apps`, so an empty older store does
+not read as "nothing is indexed".
+
 The older commands still work and still take `--home`. `query` reads the
 index in that directory. It does not pick a different directory because the
 schema names start with `brain/`.

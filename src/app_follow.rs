@@ -229,7 +229,7 @@ fn unreachable(error: &LastSeekError) -> bool {
 }
 
 /// Every app directory that holds an online index.
-fn app_dirs(root: &Path) -> Result<Vec<(String, PathBuf)>, LastSeekError> {
+pub(super) fn app_dirs(root: &Path) -> Result<Vec<(String, PathBuf)>, LastSeekError> {
     let mut dirs = Vec::new();
     for entry in std::fs::read_dir(root)? {
         let entry = entry?;
