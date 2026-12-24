@@ -147,7 +147,10 @@ def main():
             staging = Path(staging)
             source = None
             if not args.upstream:
-                source = BUNDLED if BUNDLED.is_dir() else release_bundle(staging, deadline)
+                # The package producer provisions BUNDLED itself. Its output
+                # directory is not an input bundle, including after mkdir.
+                source = (BUNDLED if BUNDLED.is_dir() and BUNDLED.resolve() != directory
+                          else release_bundle(staging, deadline))
             for name in missing:
                 target = staging / name
                 if args.upstream:
