@@ -62,7 +62,7 @@ jq -e '
         .app == "lastseek"
         and .platform == "darwin-arm64"
         and (has("context") | not)
-        and .paths == ["dist/lastseek", "lastseek.app.json", "LICENSE", "THIRD_PARTY_NOTICES"]
+        and .paths == ["dist/lastseek", "dist/models/bge-small-en-v1.5", "lastseek.app.json", "LICENSE", "THIRD_PARTY_NOTICES", "MODEL_LICENSE.txt"]
       )]
   | length == 1
 ' scripts/artifact-package.json >/dev/null

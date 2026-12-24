@@ -382,10 +382,12 @@ third-party code is listed in `THIRD_PARTY_NOTICES`. The source is public under 
 
 ### Fetching the bge-small-en-v1.5 weights
 
-The native registry install provisions five SHA256-pinned files from
-`Xenova/bge-small-en-v1.5` after preparing the binary. Preparation asks the
-binary for its runtime-selected directory, downloads only missing files into
-private staging, verifies all hashes, then publishes without replacing existing
+The native registry package includes five SHA256-pinned files from
+`Xenova/bge-small-en-v1.5`. Preparation asks the binary for its runtime-selected
+directory and copies only missing files from the verified package. Source
+installs use the same pins and the retained public LastSeek model release,
+without GitHub credentials. Installation does not contact Hugging Face.
+Files are staged privately, verified, then published without replacing existing
 files. A different existing file is preserved and reported as an error. The
 probe checks the same files and actually loads the model. Index directories
 and source records are untouched by provisioning.
@@ -438,12 +440,19 @@ The installable binary is produced by the `publish` job of
 `ci-required` is green. The job runs `scripts/artifact-release.sh` on a macOS
 runner (`cargo build --locked --release --features neural`) through the
 registry package workflow. The package is described by
-`scripts/artifact-package.json` and contains `dist/lastseek`, `lastseek.app.json`,
-`LICENSE`, and `THIRD_PARTY_NOTICES`. Native preparation prefers the verified
+`scripts/artifact-package.json` and contains `dist/lastseek`, the pinned model
+files under `dist/models/`, `lastseek.app.json`, `LICENSE`,
+`THIRD_PARTY_NOTICES`, and `MODEL_LICENSE.txt`. Native preparation prefers the verified
 exact-source CI package, with a locked source-build fallback. The native
 command link launches LastSeek through its restricted LastDB context. The build fetches the
-ONNX Runtime binaries but never bundles model weights: installation provisions
-the pinned model as persistent local host state using the runtime resolver.
+ONNX Runtime binaries and includes the pinned model weights. Installation
+provisions them as persistent local host state using the runtime resolver.
+
+`publish-models.yml` is a main-only on-demand publisher for the retained model
+bundle. It acquires upstream files only when that pinned resource release is
+absent, verifies every digest, and includes the model license. An existing
+release is verified through its public URL and never overwritten. A model or
+tokenizer change requires new pins and a distinct resource tag.
 
 Dispatch `product-gates.yml` to refresh current-app evidence on both channels.
 Inspect each product command, including the advisory stable command. A wait
@@ -483,3 +492,8 @@ job installs the actual signed DEV listing into a fresh generated home, using
 the default model path and restricted probe. Its success in that exact
 source-matched CI run gates the normal next publisher. Stable promotion
 remains an explicit operator action after manual evidence review.
+For an already released Homebrew version, dispatch `publish-app.yml` with
+`promote_stable=true`; its shared promotion job qualifies the accepted next
+source against the released Homebrew package before signing stable. The
+default remains next-only. `promote-candidate.yml` is for an attested pending
+Homebrew release.

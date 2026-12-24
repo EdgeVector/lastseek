@@ -36,6 +36,9 @@ test -x "$built" || {
 mkdir -p dist
 install -m 0755 "$built" dist/lastseek
 test -x dist/lastseek
+# Model acquisition is a publication concern. Customers receive pinned bytes
+# with the binary; source installs use the same public, retained model release.
+python3 scripts/prepare-models.py --directory dist/models/bge-small-en-v1.5
 # Prove the shipped binary runs, and that it is the FEATURE-COMPLETE one — a
 # default-features build would install and pass `--help` while being unable to
 # embed anything, which is exactly the silent-useless-artifact case.
@@ -55,7 +58,7 @@ fi
 # the license and the third-party notices travel with it. The registry
 # package lists them at the tree root, next to dist/ (not inside it). The
 # installed command is the registry link to dist/lastseek.
-for f in LICENSE THIRD_PARTY_NOTICES; do
+for f in LICENSE THIRD_PARTY_NOTICES MODEL_LICENSE.txt; do
   test -s "$f" || {
     echo "release artifact file $f is missing or empty" >&2
     exit 1

@@ -1,0 +1,45 @@
+name: Publish pinned model bundle
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-model-bundle
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    # app-ci-rules-ok: a protected-main operator resource publication; not an app promotion.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Publish once, or verify the retained public bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 scripts/prepare-models.py --release-info > "$RUNNER_TEMP/model-release.json"
+          tag="$(jq -r .tag "$RUNNER_TEMP/model-release.json")"
+          asset="$(jq -r .asset "$RUNNER_TEMP/model-release.json")"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            # Never overwrite an existing release. Verification reads the same
+            # public URL and pinned file digests as an uncredentialed install.
+            python3 scripts/prepare-models.py --directory "$RUNNER_TEMP/retained-models"
+          else
+            python3 scripts/prepare-models.py --upstream \
+              --directory "$RUNNER_TEMP/publisher-models" --archive-out "$RUNNER_TEMP/$asset"
+            gh release create "$tag" "$RUNNER_TEMP/$asset" --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" --latest=false --title 'Pinned bge-small-en-v1.5 model files' \
+              --notes 'SHA256-pinned model and tokenizer files with their MIT license. Used by LastSeek native packages and public source installs. This resource release does not promote an app.'
+            python3 scripts/prepare-models.py --directory "$RUNNER_TEMP/retained-models"
+          fi
+          echo 'Verified the retained public model bundle and all pinned files.' >> "$GITHUB_STEP_SUMMARY"
