@@ -41,7 +41,11 @@ the foreground and exits non-zero when the build fails. `search` answers from
 a ready index after catching up from the LastDB changes list. It does not
 start a first build: an index that is not ready prints `index_not_ready` and
 exits 3. `status` reports `absent`, `building`, `ready`, `failed`, or
-`rebuild_required`, and exits 0 for every state.
+`rebuild_required`, and exits 0 for every state. A published index is not
+reported `failed` when a later build fails or its process dies: it stays
+`ready`, or `rebuild_required` when the index itself needs a new build. The
+follower starts a needed rebuild again, one minute after the first attempt
+and then at doubling intervals up to one hour.
 
 The older commands still work and still take `--home`. `query` reads the
 index in that directory. It does not pick a different directory because the

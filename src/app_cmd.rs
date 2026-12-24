@@ -263,7 +263,9 @@ fn report(app: &str, dir: &Path) -> Result<Report, LastSeekError> {
     let running = online::build_running(dir)?;
     let (state, error) = if running {
         (BUILDING, None)
-    } else if file.as_ref().is_some_and(|saved| saved.state == BUILDING) {
+    } else if published.is_none() && file.as_ref().is_some_and(|saved| saved.state == BUILDING) {
+        // A published index outlives a build that died: it is judged by its
+        // own checkpoint below.
         (FAILED, Some("the build process is gone".to_string()))
     } else if published
         .as_ref()
