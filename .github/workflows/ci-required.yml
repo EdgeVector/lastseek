@@ -43,7 +43,7 @@ jobs:
           NO_COLOR: "1"
         run: bash scripts/ci.sh
       - name: Capture helper syntax
-        run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py", "scripts/capture_historical.py", "scripts/capture_children.py", "scripts/registry-package-build.py")]'
+        run: python3 -c 'import ast, pathlib; [ast.parse(pathlib.Path(p).read_text(), filename=p) for p in ("scripts/capture_native.py", "scripts/capture-upgrade.py", "scripts/capture_baseline_package.py", "scripts/capture_historical.py", "scripts/capture_children.py", "scripts/registry-package-build.py", "scripts/prepare-models.py")]'
       - name: Lint the pinned public SDK operator
         run: cargo clippy --locked --example capture_sdk -- -D warnings
 

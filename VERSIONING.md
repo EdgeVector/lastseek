@@ -44,3 +44,12 @@ This release requires LastDB app API 5. Nodes on earlier app APIs must use the p
 This experimental minor release requires LastDB app API 6 and pins both `lastdb_app_client` and `lastdb_api` to 7.8.0. Keep 0.7.3 on nodes that serve app API 5.
 
 LastSeek keeps its schema read grants, changes feed, indexing policy and index format. Searches require complete schema metadata. The binary package declares the same app API as the install manifest. The historical 0.3.5 upgrade capture still needs a compatible node for its original binary before the candidate can run on an upgraded node.
+
+## 0.8.3
+
+A compatible installation fix. Published native packages include the five
+unchanged SHA256-pinned model files. A source install obtains those same files
+from LastSeek's retained public model release, without GitHub credentials or a
+Hugging Face request. Only the explicit publisher operation acquires upstream
+files. Existing model locations and mismatched files remain untouched; index
+format, schema, SDK, model and inference runtime pins do not change.

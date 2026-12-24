@@ -6,8 +6,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import shutil
 import stat
 import subprocess
+import tarfile
 import tempfile
 import time
 import urllib.request
@@ -21,6 +23,18 @@ FILES = {
     "tokenizer_config.json": "9261e7d79b44c8195c1cada2b453e55b00aeb81e907a6664974b4d7776172ab3",
 }
 BASE = "https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/main/"
+ROOT = Path(__file__).resolve().parents[1]
+BUNDLED = ROOT / "dist/models/bge-small-en-v1.5"
+RELEASE_TAG = "model-bge-small-en-v1.5-828e1496d7fa"
+RELEASE_ASSET = "bge-small-en-v1.5.tar"
+MAX_BUNDLE_BYTES = 180 * 1024 * 1024
+
+
+def release_info():
+    # Resolve this app's own publisher, rather than a sibling repository roster.
+    source = json.loads((ROOT / "lastdb-app.json").read_text())["source"].removesuffix(".git")
+    return {"tag": RELEASE_TAG, "asset": RELEASE_ASSET,
+            "url": f"{source}/releases/download/{RELEASE_TAG}/{RELEASE_ASSET}"}
 
 
 def verify(path, expected):
@@ -53,12 +67,65 @@ def download(name, target, deadline):
         os.fsync(stream.fileno())
 
 
+def release_bundle(staging, deadline):
+    """Public, credential-free distribution; never contact the model upstream."""
+    archive_path = staging / "bundle.tar"
+    size = 0
+    with urllib.request.urlopen(release_info()["url"], timeout=60) as response, archive_path.open("xb") as stream:
+        while chunk := response.read(1024 * 1024):
+            size += len(chunk)
+            if size > MAX_BUNDLE_BYTES or time.monotonic() > deadline:
+                raise RuntimeError("Published model bundle exceeds its size or time limit")
+            stream.write(chunk)
+    expected = {**FILES, "MODEL_LICENSE.txt": hashlib.sha256((ROOT / "MODEL_LICENSE.txt").read_bytes()).hexdigest()}
+    seen = set()
+    with tarfile.open(archive_path, "r:") as archive:
+        for member in archive:
+            if not member.isfile() or member.name not in expected or member.name in seen:
+                raise RuntimeError("Published model bundle has an unexpected or duplicate member")
+            limit = 160 * 1024 * 1024 if member.name == "model.onnx" else 4 * 1024 * 1024
+            if member.size > limit:
+                raise RuntimeError("Published model member exceeds its size limit")
+            with archive.extractfile(member) as source, (staging / member.name).open("xb") as target:
+                shutil.copyfileobj(source, target, 1024 * 1024)
+                target.flush()
+                os.fsync(target.fileno())
+            verify(staging / member.name, expected[member.name])
+            seen.add(member.name)
+    if seen != set(expected):
+        raise RuntimeError("Published model bundle is incomplete")
+    return staging
+
+
+def write_archive(directory, destination):
+    for name, expected in FILES.items():
+        if not verify(directory / name, expected):
+            raise RuntimeError(f"Cannot publish a missing model file: {name}")
+    # Stable metadata, regular files only, pinned content. No local paths travel.
+    with tarfile.open(destination, "x:") as archive:
+        for name in sorted([*FILES, "MODEL_LICENSE.txt"]):
+            source = ROOT / name if name == "MODEL_LICENSE.txt" else directory / name
+            info = tarfile.TarInfo(name)
+            info.size = source.stat().st_size
+            info.mode = 0o644
+            with source.open("rb") as stream:
+                archive.addfile(info, stream)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, help="explicit operator-selected model directory")
     parser.add_argument("--binary", type=Path, default=Path(__file__).resolve().parents[1] / "dist/lastseek")
     parser.add_argument("--check", action="store_true", help="verify selected files without downloading")
+    parser.add_argument("--upstream", action="store_true", help="publisher only: acquire pinned files from the model upstream")
+    parser.add_argument("--archive-out", type=Path, help="publisher only: create a verified distribution archive")
+    parser.add_argument("--release-info", action="store_true", help="print the pinned public bundle locator")
     args = parser.parse_args()
+    if args.release_info:
+        print(json.dumps(release_info()))
+        return
+    if (args.upstream or args.archive_out) and args.directory is None:
+        parser.error("publisher operations require an explicit --directory")
     directory = args.directory
     if directory is None:
         result = subprocess.run([str(args.binary), "--registry-model-dir"], check=True,
@@ -78,9 +145,20 @@ def main():
         deadline = time.monotonic() + 300
         with tempfile.TemporaryDirectory(prefix=".lastseek-model-", dir=directory) as staging:
             staging = Path(staging)
+            source = None
+            if not args.upstream:
+                source = BUNDLED if BUNDLED.is_dir() else release_bundle(staging, deadline)
             for name in missing:
                 target = staging / name
-                download(name, target, deadline)
+                if args.upstream:
+                    download(name, target, deadline)
+                elif source != staging:
+                    if not verify(source / name, FILES[name]):
+                        raise RuntimeError(f"Packaged model file is missing: {name}")
+                    with (source / name).open("rb") as stream, target.open("xb") as output:
+                        shutil.copyfileobj(stream, output, 1024 * 1024)
+                        output.flush()
+                        os.fsync(output.fileno())
                 verify(target, FILES[name])
             for name in missing:
                 try:
@@ -92,6 +170,8 @@ def main():
                 os.fsync(descriptor)
             finally:
                 os.close(descriptor)
+    if args.archive_out:
+        write_archive(directory, args.archive_out)
     print(json.dumps({"model_dir": str(directory), "files": len(FILES), "downloaded": len(missing)}))
 
 

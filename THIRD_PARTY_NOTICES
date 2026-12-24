@@ -166,9 +166,10 @@ travels with the binary in the release artifact.
   zmij 1.0.23 -- MIT
 
 5. Model files (NOT inside the binary)
-   The Homebrew formula installs the bge-small-en-v1.5 ONNX model and
+   Native packages and the Homebrew formula include the bge-small-en-v1.5 ONNX model and
    tokenizer files next to the binary, under
    share/lastseek/models/bge-small-en-v1.5. They come from the Hugging Face
    repository Xenova/bge-small-en-v1.5, an ONNX export of BAAI/bge-small-en-v1.5,
    which BAAI publishes under the MIT License.
    https://huggingface.co/BAAI/bge-small-en-v1.5
+   The full model license accompanies this distribution as MODEL_LICENSE.txt.

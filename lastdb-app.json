@@ -1,7 +1,7 @@
 {
   "app_id": "lastseek",
   "app_api_version": 6,
-  "version": "0.8.2",
+  "version": "0.8.3",
   "skills": {
     "lastseek-search-records": {
       "path": "skills/lastseek-search-records/SKILL.md",
@@ -653,7 +653,7 @@
     {
       "name": "brain/Decision",
       "descriptive_name": "Decision",
-      "purpose_statement": "A call a human made — the choice, its rationale, and outcome — kept as an auditable trail",
+      "purpose_statement": "A call a human made \u2014 the choice, its rationale, and outcome \u2014 kept as an auditable trail",
       "record_keys": {
         "primary": {
           "kind": "hash"
