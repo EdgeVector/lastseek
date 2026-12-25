@@ -51,7 +51,8 @@ usage:
 They do not take `--home`. The index is $LASTSEEK_HOME/apps/NAME, or
 ~/.lastseek/apps/NAME for the default LastDB home, or
 ~/.lastseek/nodes/KEY/apps/NAME for any other LastDB home (LASTDB_HOME).
-LASTDB_APP_DATA does not move it. `index` returns
+A launch on another database (lastdb --db) uses databases/ID/apps/NAME under
+that directory. Another app's LASTDB_APP_DATA does not move it. `index` returns
 as soon as a build is running unless `--wait` is given. `search` does not
 start a first build.
 

@@ -36,7 +36,7 @@ pub const BGE_MODEL_ID: &str = "fastembed/bge-small-en-v1.5";
 pub fn default_model_dir() -> std::path::PathBuf {
     resolve_model_dir(
         std::env::var_os("LASTSEEK_MODEL_DIR"),
-        crate::app_data_dir(),
+        crate::install_data_dir(),
         std::env::var_os("HOME"),
         std::env::current_exe().ok(),
     )
@@ -46,8 +46,10 @@ pub fn default_model_dir() -> std::path::PathBuf {
 /// environment, preserving explicit overrides and existing valid locations.
 ///
 /// 1. `LASTSEEK_MODEL_DIR`, when set, wins outright.
-/// 2. `$LASTDB_APP_DATA/models/bge-small-en-v1.5`, when the launcher set that
-///    directory and it holds `model.onnx`.
+/// 2. `models/bge-small-en-v1.5` in LastSeek's install data folder
+///    (`crate::install_data_dir`: `$LASTDB_APP_DATA`, or the folder above
+///    `databases/<database id>` on a launch bound to another database), when
+///    the launcher set it and the directory holds `model.onnx`.
 /// 3. `$HOME/.lastseek/models/bge-small-en-v1.5`, when app data is unset and
 ///    the directory holds `model.onnx`.
 /// 4. `<canonical exe dir>/../share/lastseek/models/bge-small-en-v1.5`, when it

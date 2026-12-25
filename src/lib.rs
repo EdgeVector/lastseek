@@ -36,7 +36,7 @@ mod search_catalog;
 pub mod source_counts;
 pub mod store;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use thiserror::Error;
 
 /// App data directory the launcher names. Empty is the same as unset.
@@ -48,16 +48,81 @@ pub fn app_data_dir() -> Option<PathBuf> {
     Some(PathBuf::from(value))
 }
 
+/// A launch of LastSeek on a database other than the node's own.
+pub struct BoundDatabase {
+    /// The database id: 64 lowercase hex digits.
+    pub id: String,
+    /// LastSeek's install data folder, the one a launch on the node's own
+    /// database names. It holds what every database shares, such as the model.
+    pub install_data: PathBuf,
+}
+
+/// The database this launch is bound to, when it is not the node's own.
+///
+/// `lastdb --db DATABASE app run ...` binds LastSeek's socket to that
+/// database and names the database's own data folder in `LASTDB_APP_DATA`:
+/// `<install data>/databases/<database id>`. A launch on the node's own
+/// database names `<install data>`, and this is `None`.
+///
+/// Only LastSeek's own launch counts (`LASTDB_APP` is `lastseek`). Another
+/// app's `LASTDB_APP_DATA` is that app's folder: it says nothing about the
+/// database LastSeek reads, because LastSeek does not use that app's socket.
+pub fn bound_database() -> Option<BoundDatabase> {
+    if std::env::var("LASTDB_APP").as_deref() != Ok(live_source::APP_ID) {
+        return None;
+    }
+    bound_database_of(&app_data_dir()?)
+}
+
+fn bound_database_of(data: &Path) -> Option<BoundDatabase> {
+    let id = data.file_name()?.to_str()?;
+    let is_id = id.len() == 64
+        && id
+            .bytes()
+            .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+    let scopes = data.parent()?;
+    if !is_id || scopes.file_name()? != "databases" {
+        return None;
+    }
+    Some(BoundDatabase {
+        id: id.to_owned(),
+        install_data: scopes.parent()?.to_path_buf(),
+    })
+}
+
+/// LastSeek's install data folder: `LASTDB_APP_DATA` on the node's own
+/// database, and the folder above `databases/<database id>` on another one.
+pub fn install_data_dir() -> Option<PathBuf> {
+    match bound_database() {
+        Some(database) => Some(database.install_data),
+        None => app_data_dir(),
+    }
+}
+
 /// LastSeek's own home. App indexes, the schema table, and declared source
-/// counts all live under this directory. `LASTDB_APP_DATA` does not move it.
+/// counts all live under this directory. It is one directory for each LastDB
+/// node and each database, so two of them never share an index.
 ///
 /// 1. `$LASTSEEK_HOME` when set and non-empty.
 /// 2. `~/.lastseek` when this process uses the default LastDB home.
 /// 3. `~/.lastseek/nodes/<key>` for any other LastDB home. `<key>` comes from
-///    that home's path, so two LastDB nodes on one machine never share an
-///    index. A dev node once built the index of its two records over the
-///    index of the user's own node, because both used `~/.lastseek`.
+///    that home's path. A dev node once built the index of its two records
+///    over the index of the user's own node, because both used `~/.lastseek`.
+///
+/// A launch bound to another database (`bound_database`) adds
+/// `databases/<database id>` to that directory. Without it, a search in an
+/// organization database would catch up and rebuild the index of the node's
+/// own database from the other database's records.
 pub fn lastseek_home_dir() -> PathBuf {
+    let node = node_home_dir();
+    match bound_database() {
+        Some(database) => node.join("databases").join(database.id),
+        None => node,
+    }
+}
+
+/// The LastSeek home of this LastDB node, before the database is counted.
+fn node_home_dir() -> PathBuf {
     if let Some(value) = std::env::var_os("LASTSEEK_HOME").filter(|value| !value.is_empty()) {
         return PathBuf::from(value);
     }
@@ -121,7 +186,7 @@ pub fn note_lastdb_home() {
     let Some(home) = other_lastdb_home() else {
         return;
     };
-    let note = lastseek_home_dir().join("lastdb-home");
+    let note = node_home_dir().join("lastdb-home");
     if note.exists() {
         return;
     }
