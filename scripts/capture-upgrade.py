@@ -96,7 +96,7 @@ class Session:
 
         A dev session is not the default LastDB home, so its index is
         ~/.lastseek/nodes/KEY/apps/brain. KEY is the 64-bit FNV-1a of the
-        resolved LastDB home path, as the README states. Releases through
+        resolved LastDB home path. Releases through
         0.8.0 used ~/.lastseek/apps/brain for every node.
         """
         key = 0xcbf29ce484222325

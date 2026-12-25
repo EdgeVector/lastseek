@@ -139,8 +139,8 @@ impl BgeSmallEmbedder {
         crate::embed::default_model_dir()
     }
 
-    /// Loads `model.onnx` and the tokenizer file set from `model_dir`. See
-    /// README.md for how to obtain the weights.
+    /// Loads `model.onnx` and the tokenizer file set from `model_dir`.
+    /// `scripts/prepare-models.py` obtains the weights.
     pub fn load(model_dir: impl AsRef<std::path::Path>) -> Result<Self, LastSeekError> {
         let model_dir = model_dir.as_ref();
         let read = |name: &str| -> Result<Vec<u8>, LastSeekError> {
