@@ -21,10 +21,11 @@ lastseek status --app brain
 Each of those commands prints one JSON object on stdout. Progress and
 diagnostics go to stderr. The app does not name a directory. The index for
 `NAME` is `apps/NAME` under the LastSeek home. `NAME` is 1–64 characters of
-`[a-z0-9_-]`. LastSeek owns that directory. `LASTDB_APP_DATA` does not move it.
+`[a-z0-9_-]`. LastSeek owns that directory. A caller's `LASTDB_APP_DATA` does
+not move it.
 
-The LastSeek home is one directory for each LastDB node, so two nodes on one
-machine never share an index:
+The LastSeek home is one directory for each LastDB node and each database, so
+two nodes on one machine, or two databases on one node, never share an index:
 
 1. `$LASTSEEK_HOME`, when set.
 2. `~/.lastseek`, for the default LastDB home (`~/.lastdb`).
@@ -32,6 +33,15 @@ machine never share an index:
    a `lastdb dev` session. `KEY` comes from that home's path. The file
    `lastdb-home` in the directory holds the path, so the directory of a node
    that is gone can be found and removed.
+
+A launch bound to another database (`lastdb --db DATABASE app run ...`, which
+is how an organization database is reached) adds `databases/ID` to that
+directory, where `ID` is the database's id. The index of `brain` in such a
+database is `~/.lastseek/databases/ID/apps/brain`. LastSeek reads the id from
+its own launch: the launcher names the database's data folder,
+`databases/ID` under LastSeek's install data folder, in `LASTDB_APP_DATA`. Each
+database needs its own `index` once. The background follower follows the
+node's own database; a search in another database catches up on its own.
 
 `index` returns immediately. It prints `state` `ready` when the published
 index is already exactly that schema set and does not need a rebuild, and it
@@ -373,8 +383,10 @@ model goes under the formula's pkgshare,
 separate download is needed. `lastseek` looks for the model in this order:
 
 1. `$LASTSEEK_MODEL_DIR`, when set (an explicit override).
-2. `$LASTDB_APP_DATA/models/bge-small-en-v1.5`, when the launcher set that
-   directory and it holds `model.onnx`.
+2. `models/bge-small-en-v1.5` in LastSeek's install data folder, when the
+   launcher set it and the directory holds `model.onnx`. That folder is
+   `$LASTDB_APP_DATA`, or the folder above `databases/ID` on a launch bound to
+   another database, so every database uses the one installed model.
 3. `~/.lastseek/models/bge-small-en-v1.5`, when app data is unset and the
    directory holds `model.onnx`.
 4. `share/lastseek/models/bge-small-en-v1.5` next to the installed binary
@@ -382,8 +394,7 @@ separate download is needed. `lastseek` looks for the model in this order:
 
 When `LASTDB_APP_DATA` is set, the older index, changes cursor, schema table
 and declared counts default to that directory. Without it, they stay under
-the LastSeek home. App indexes always follow the LastSeek home, not
-`LASTDB_APP_DATA`.
+the LastSeek home. App indexes always follow the LastSeek home.
 
 The public binaries are licensed under Apache-2.0 (see `LICENSE`). Bundled
 third-party code is listed in `THIRD_PARTY_NOTICES`. The source is public under the same license.

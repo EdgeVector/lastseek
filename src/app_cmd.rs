@@ -2,9 +2,10 @@
 //!
 //! An app names itself. It does not name a directory. The index lives at
 //! `<LastSeek home>/apps/<name>` (`lastseek::lastseek_home_dir`): one home
-//! for each LastDB node, so the same app name on two nodes is two indexes.
-//! `LASTDB_APP_DATA` is ignored on purpose: the caller's app data would
-//! otherwise put the same app's index in a different place for every caller.
+//! for each LastDB node and each database, so the same app name on two nodes
+//! or in two databases is two indexes. Another app's `LASTDB_APP_DATA` is
+//! ignored on purpose: the caller's app data would otherwise put the same
+//! app's index in a different place for every caller.
 //!
 //! `index` and `search` build and catch up through `online::rebuild_app` and
 //! `online::drain`. Search never rebuilds in-process. A gap starts the same
@@ -547,8 +548,9 @@ fn open_app(args: &[String]) -> (String, PathBuf) {
             }),
         );
     }
-    // LASTDB_APP_DATA is not consulted. The caller's app data would put one
-    // app's index in a different directory for every caller.
+    // The LastSeek home already counts the node and the database. A caller's
+    // LASTDB_APP_DATA is not consulted: it would put one app's index in a
+    // different directory for every caller.
     (
         name.clone(),
         lastseek::lastseek_home_dir().join("apps").join(name),

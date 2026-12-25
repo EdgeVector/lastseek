@@ -35,6 +35,19 @@ changes.
 A compatible fix to 0.8.1. Writing the `lastdb-home` note can no longer stop a
 build or the follower when two processes first use a node at the same time.
 
+## 0.8.6
+
+A compatible fix. A launch bound to another database (`lastdb --db`, which is
+how an organization database is reached) keeps its app indexes in
+`databases/ID/apps/NAME` under the LastSeek home, where `ID` is the database's
+id. Before this, every database of a node shared `apps/NAME`: a search in an
+organization database would have caught up and rebuilt the index of the node's
+own database from the other database's records. The same launch now finds the
+model in LastSeek's install data folder; before, it looked in the database's
+data folder, which holds no model. The node's own database keeps its
+directory, so an existing install needs no rebuild. Each other database needs
+its own `index` once. No index format, schema, model or SDK pin changes.
+
 ## 0.7.0
 
 This release requires LastDB app API 5. Nodes on earlier app APIs must use the previous compatible release.
