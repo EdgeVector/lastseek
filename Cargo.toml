@@ -20,7 +20,7 @@ serde_json = "1"
 thiserror = "2"
 fs2 = "0.4"
 # The one LastDB client: socket discovery, retries, typed errors.
-lastdb_app_client = "=7.9.0"
+lastdb_app_client = "=7.10.0"
 # The contract types of the requests and replies (`lastdb_api`, the wire format).
 lastdb_api = "=7.9.0"
 # Neural embedding is opt-in (see `neural` feature below) so a default build
